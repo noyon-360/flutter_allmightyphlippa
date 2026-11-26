@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import '/core/common/widgets/app_scaffold.dart';
 import '/core/common/widgets/button_widgets.dart';
@@ -21,6 +22,8 @@ class PlaylistListScreen extends StatelessWidget {
 
     return AppScaffold(
       appBar: AppBar(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
         title: const Text("Playlists"),
         actions: [
           PopupMenuButton<String>(
@@ -234,6 +237,9 @@ class PlaylistListScreen extends StatelessWidget {
                             text: isActive ? "Selected" : "Select",
                             width: 90,
                             height: 40,
+                            // TV: start on the first playlist, otherwise
+                            // nothing has focus and OK does nothing.
+                            autofocus: TvDevice.isTv && index == 0,
                             onSimplePressed: () =>
                                 playlistCtrl.selectPlaylist(playlist),
                           ),
@@ -248,6 +254,12 @@ class PlaylistListScreen extends StatelessWidget {
           const Gap(h: 20),
           PrimaryButton(
             text: "Add New Playlist",
+            // Only once the list has loaded: while it loads it's empty too,
+            // and Add would take focus before the first playlist appears.
+            autofocus:
+                TvDevice.isTv &&
+                !playlistCtrl.isFetchingList.value &&
+                playlistCtrl.playlists.isEmpty,
             onSimplePressed: () {
               if (isEdit) {
                 Get.to(() => AddPlaylistScreen(isEdit: true));

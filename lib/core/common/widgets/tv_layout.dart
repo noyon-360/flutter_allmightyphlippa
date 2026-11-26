@@ -10,8 +10,11 @@ import 'package:flutter/widgets.dart';
 ///   crop the picture. Reported as safe-area padding, so every [SafeArea]
 ///   / Scaffold already in the app respects it while full-bleed backgrounds
 ///   and video still reach the edges.
-/// - **Larger text**: the phone sizes are too small from the sofa; scales
-///   on top of the user's own font-size setting.
+/// - **Text size**: Android TV lays out at 960 x 540 dp, where the phone
+///   type sizes already read well from the sofa (Google's TV type scale is
+///   about the same). An extra 1.2x scale made text, buttons and the login
+///   form overflow the screen (client feedback, Nov 2026), so text keeps
+///   the user's own setting only.
 class TvLayout extends StatelessWidget {
   final Widget child;
 
@@ -21,7 +24,7 @@ class TvLayout extends StatelessWidget {
     horizontal: 48,
     vertical: 27,
   );
-  static const double _textScale = 1.2;
+  static const double _textScale = 1.0;
 
   static EdgeInsets _atLeast(EdgeInsets insets) => EdgeInsets.fromLTRB(
     math.max(insets.left, _overscan.left),

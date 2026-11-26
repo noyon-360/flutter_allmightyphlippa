@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/tv_device.dart';
 import 'package:get/get.dart';
 import '../../../core/constants/app_colors.dart';
 import '../controllers/playlist_controller.dart';
@@ -109,6 +110,9 @@ class PlaylistSyncDialog extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: ElevatedButton(
+                            // TV: nothing in the dialog had focus, so the
+                            // remote couldn't press either button.
+                            autofocus: TvDevice.isTv,
                             onPressed: playlistCtrl.retrySync,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.red,

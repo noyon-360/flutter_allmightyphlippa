@@ -40,6 +40,14 @@ class EpgTimelineChannelRow extends StatefulWidget {
   /// viewer can spot it at a glance.
   final int? currentStreamId;
 
+  /// TV guide: told which programme (or none, for the channel cell) has
+  /// focus, so the guide can show its description above the grid.
+  final void Function(EpgProgramModel? program)? onFocusProgram;
+
+  /// Takes focus when the guide opens (TV: first channel, not the refresh
+  /// button in the corner).
+  final bool autofocus;
+
   const EpgTimelineChannelRow({
     super.key,
     required this.streamId,
@@ -48,6 +56,8 @@ class EpgTimelineChannelRow extends StatefulWidget {
     required this.day,
     required this.onOpenChannel,
     this.currentStreamId,
+    this.onFocusProgram,
+    this.autofocus = false,
   });
 
   @override
@@ -98,65 +108,76 @@ class _EpgTimelineChannelRowState extends State<EpgTimelineChannelRow> {
         children: [
           SizedBox(
             width: 96,
-            child: TvFocusWrapper(
-              onTap: _openChannel,
-              borderRadius: 8,
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isPlayingChannel
-                      ? AppColors.red.withOpacity(0.18)
-                      : context.palette.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: isPlayingChannel
-                      ? Border.all(color: AppColors.red, width: 1.5)
-                      : null,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (isPlayingChannel)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.red,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(
-                          'NOW PLAYING',
-                          style: TextStyle(
-                            color: context.palette.textPrimary,
-                            fontSize: 7,
-                            fontWeight: FontWeight.bold,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (has) {
+                if (has) widget.onFocusProgram?.call(null);
+              },
+              child: TvFocusWrapper(
+                autofocus: widget.autofocus,
+                onTap: _openChannel,
+                borderRadius: 8,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: isPlayingChannel
+                        ? AppColors.red.withOpacity(0.18)
+                        : context.palette.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: isPlayingChannel
+                        ? Border.all(color: AppColors.red, width: 1.5)
+                        : null,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (isPlayingChannel)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.red,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(
+                            'NOW PLAYING',
+                            style: TextStyle(
+                              color: context.palette.textPrimary,
+                              fontSize: 7,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                    Expanded(
-                      child: widget.channelLogo.isNotEmpty
-                          ? Image.network(
-                              widget.channelLogo,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => Icon(
+                      Expanded(
+                        child: widget.channelLogo.isNotEmpty
+                            ? Image.network(
+                                widget.channelLogo,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => Icon(
+                                  Icons.tv,
+                                  color: context.palette.textPrimary,
+                                ),
+                              )
+                            : Icon(
                                 Icons.tv,
                                 color: context.palette.textPrimary,
                               ),
-                            )
-                          : Icon(Icons.tv, color: context.palette.textPrimary),
-                    ),
-                    Text(
-                      widget.channelName,
-                      style: TextStyle(
-                        color: context.palette.textPrimary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                      Text(
+                        widget.channelName,
+                        style: TextStyle(
+                          color: context.palette.textPrimary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -199,106 +220,130 @@ class _EpgTimelineChannelRowState extends State<EpgTimelineChannelRow> {
                         )
                       : Stack(
                           children: [
-                          ...programs.map((program) {
-                            final clampedStart = program.startTime.isBefore(
-                              dayStart,
-                            )
-                                ? dayStart
-                                : program.startTime;
-                            final clampedEnd = program.endTime.isAfter(dayEnd)
-                                ? dayEnd
-                                : program.endTime;
+                            ...programs.map((program) {
+                              final clampedStart =
+                                  program.startTime.isBefore(dayStart)
+                                  ? dayStart
+                                  : program.startTime;
+                              final clampedEnd = program.endTime.isAfter(dayEnd)
+                                  ? dayEnd
+                                  : program.endTime;
 
-                            final left = timelineCtrl.offsetForTime(
-                              dayStart,
-                              clampedStart,
-                            );
-                            final width = (timelineCtrl.offsetForTime(
-                                      dayStart,
-                                      clampedEnd,
-                                    ) -
-                                    left)
-                                .clamp(_kMinBlockWidth, EpgTimelineController.dayWidth);
+                              final left = timelineCtrl.offsetForTime(
+                                dayStart,
+                                clampedStart,
+                              );
+                              final width =
+                                  (timelineCtrl.offsetForTime(
+                                            dayStart,
+                                            clampedEnd,
+                                          ) -
+                                          left)
+                                      .clamp(
+                                        _kMinBlockWidth,
+                                        EpgTimelineController.dayWidth,
+                                      );
 
-                            final now = DateTime.now();
-                            final isCurrent =
-                                program.startTime.isBefore(now) &&
-                                program.endTime.isAfter(now);
-                            final isPast =
-                                !isCurrent && program.endTime.isBefore(now);
-                            final isFuture = !isCurrent && !isPast;
+                              final now = DateTime.now();
+                              final isCurrent =
+                                  program.startTime.isBefore(now) &&
+                                  program.endTime.isAfter(now);
+                              final isPast =
+                                  !isCurrent && program.endTime.isBefore(now);
+                              final isFuture = !isCurrent && !isPast;
 
-                            return Positioned(
-                              left: left,
-                              width: width,
-                              top: 0,
-                              bottom: 0,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: TvFocusWrapper(
-                                  onTap: isCurrent
-                                      ? _openChannel
-                                      : () =>
-                                            _showProgramInfo(program, isFuture),
-                                  borderRadius: 6,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isCurrent
-                                          ? AppColors.red.withOpacity(0.85)
-                                          : context.palette.surface,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: isCurrent
-                                            ? AppColors.red
-                                            : context.palette.textPrimary
-                                                  .withOpacity(0.08),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          program.title,
-                                          style: TextStyle(
-                                            color: isPast
-                                                ? context.palette.textSecondary
-                                                : context.palette.textPrimary,
-                                            fontSize: 11,
-                                            fontWeight: isCurrent
-                                                ? FontWeight.bold
-                                                : FontWeight.normal,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
+                              return Positioned(
+                                left: left,
+                                width: width,
+                                top: 0,
+                                bottom: 0,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  child: Focus(
+                                    canRequestFocus: false,
+                                    skipTraversal: true,
+                                    onFocusChange: (has) {
+                                      if (has) {
+                                        widget.onFocusProgram?.call(program);
+                                      }
+                                    },
+                                    child: TvFocusWrapper(
+                                      onTap: isCurrent
+                                          ? _openChannel
+                                          : () => _showProgramInfo(
+                                              program,
+                                              isFuture,
+                                            ),
+                                      borderRadius: 6,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 6,
                                         ),
-                                        Text(
-                                          program.timeRange,
-                                          style: TextStyle(
+                                        decoration: BoxDecoration(
+                                          color: isCurrent
+                                              ? AppColors.red.withOpacity(0.85)
+                                              : context.palette.surface,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                          border: Border.all(
                                             color: isCurrent
-                                                ? context.palette.textPrimary
-                                                      .withOpacity(0.85)
-                                                : context.palette.textSecondary,
-                                            fontSize: 9,
+                                                ? AppColors.red
+                                                : context.palette.textPrimary
+                                                      .withOpacity(0.08),
                                           ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                      ],
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              program.title,
+                                              style: TextStyle(
+                                                color: isPast
+                                                    ? context
+                                                          .palette
+                                                          .textSecondary
+                                                    : context
+                                                          .palette
+                                                          .textPrimary,
+                                                fontSize: 11,
+                                                fontWeight: isCurrent
+                                                    ? FontWeight.bold
+                                                    : FontWeight.normal,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            Text(
+                                              program.timeRange,
+                                              style: TextStyle(
+                                                color: isCurrent
+                                                    ? context
+                                                          .palette
+                                                          .textPrimary
+                                                          .withOpacity(0.85)
+                                                    : context
+                                                          .palette
+                                                          .textSecondary,
+                                                fontSize: 9,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          }),
+                              );
+                            }),
                             if (timelineCtrl.isToday)
                               Positioned(
                                 left: timelineCtrl.offsetForTime(

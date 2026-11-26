@@ -17,6 +17,7 @@ import '../../history/screens/history_screen.dart';
 import '../../history/services/episode_series_store.dart';
 import '../../history/utils/open_watch_history_item.dart';
 import '../utils/continue_watching.dart';
+import '../widgets/tv_home_rows.dart';
 import '../../notifications/widgets/notification_bell.dart';
 import '../../playlist/models/server_request_model.dart';
 import 'package:flutter_almightyflippa/core/constants/assest_const.dart'
@@ -50,13 +51,19 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           // Clear of the floating nav bar.
-          padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).padding.bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHeader(),
 
+              if (TvDevice.isTv)
+                const TvHomeRows(row: TvHomeRow.favoriteChannels),
               _buildContinueWatching(),
+              if (TvDevice.isTv)
+                const TvHomeRows(row: TvHomeRow.recentlyWatched),
               const SizedBox(height: 20),
               _buildSectionHeader(context, 'Popular Movies', () {
                 Get.find<BottomNavController>().changeIndex(2);
@@ -67,6 +74,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 Get.find<BottomNavController>().changeIndex(3);
               }),
               _buildSeriesList(),
+              if (TvDevice.isTv) ...const [
+                TvHomeRows(row: TvHomeRow.recentlyAdded),
+                TvHomeRows(row: TvHomeRow.myList),
+              ],
               // _buildLiveTvHistorySection(),
               const SizedBox(height: 40),
             ],
@@ -108,8 +119,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     height: 45,
                     width: 45,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const Icon(Icons.flash_on, color: Colors.amber, size: 40),
+                    errorBuilder: (context, error, stackTrace) => const Icon(
+                      Icons.flash_on,
+                      color: Colors.amber,
+                      size: 40,
+                    ),
                   ),
                 ),
               const NotificationBell(),
@@ -156,7 +170,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: onSeeAll,
             child: Text(
               'See All',
-              style: TextStyle(color: context.palette.textSecondary, fontSize: 14),
+              style: TextStyle(
+                color: context.palette.textSecondary,
+                fontSize: 14,
+              ),
             ),
           ),
         ],
@@ -182,10 +199,15 @@ class _HomeScreenState extends State<HomeScreen> {
             Get.to(() => const HistoryScreen());
           }),
           SizedBox(
-            height: 220,
+            // TV: room above and below for the focused card's lift and
+            // outline, which the list would otherwise clip.
+            height: TvDevice.isTv ? 244 : 220,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: TvDevice.isTv ? 12 : 0,
+              ),
               itemCount: entries.length,
               itemBuilder: (context, index) =>
                   _buildContinueWatchingCard(entries[index]),
@@ -208,9 +230,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return TvFocusWrapper(
       onTap: () => openWatchHistoryItem(item),
-      child: Container(
+      margin: const EdgeInsets.only(right: 12),
+      borderRadius: 12,
+      child: SizedBox(
         width: 140,
-        margin: const EdgeInsets.only(right: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -288,14 +311,21 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       return SizedBox(
-        height: 220,
+        // TV: room above and below for the focused card's lift and outline,
+        // which the list would otherwise clip.
+        height: TvDevice.isTv ? 244 : 220,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: TvDevice.isTv ? 12 : 0,
+          ),
           itemCount: movies.length,
           itemBuilder: (context, index) {
             final movie = movies[index];
             return TvFocusWrapper(
+              margin: const EdgeInsets.only(right: 12),
+              borderRadius: 12,
               onTap: () {
                 Get.to(
                   () => VideoPlayScreen(
@@ -305,9 +335,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 );
               },
-              child: Container(
+              child: SizedBox(
                 width: 140,
-                margin: const EdgeInsets.only(right: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -318,6 +347,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? Image.network(
                                 movie.streamIcon,
                                 fit: BoxFit.cover,
+                                // Fill the card: the Column aligns children
+                                // to the start, so the poster was narrower
+                                // than its card (and its focus outline).
+                                width: double.infinity,
                                 errorBuilder: (context, error, stackTrace) =>
                                     _buildPlaceholder(),
                               )
@@ -358,10 +391,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return _buildShimmerList();
       }
 
-      final seriesList = _uniqueByName(
-        seriesCtrl.series,
-        (s) => s.name ?? '',
-      );
+      final seriesList = _uniqueByName(seriesCtrl.series, (s) => s.name ?? '');
 
       if (seriesList.isEmpty) {
         return SizedBox(
@@ -376,14 +406,21 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       return SizedBox(
-        height: 220,
+        // TV: room above and below for the focused card's lift and outline,
+        // which the list would otherwise clip.
+        height: TvDevice.isTv ? 244 : 220,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: TvDevice.isTv ? 12 : 0,
+          ),
           itemCount: seriesList.length,
           itemBuilder: (context, index) {
             final series = seriesList[index];
             return TvFocusWrapper(
+              margin: const EdgeInsets.only(right: 12),
+              borderRadius: 12,
               onTap: () {
                 if (series.seriesId != null) {
                   Get.to(
@@ -395,9 +432,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 }
               },
-              child: Container(
+              child: SizedBox(
                 width: 140,
-                margin: const EdgeInsets.only(right: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -408,6 +444,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? Image.network(
                                 series.cover,
                                 fit: BoxFit.cover,
+                                // Fill the card: the Column aligns children
+                                // to the start, so the poster was narrower
+                                // than its card (and its focus outline).
+                                width: double.infinity,
                                 errorBuilder: (context, error, stackTrace) =>
                                     _buildPlaceholder(),
                               )

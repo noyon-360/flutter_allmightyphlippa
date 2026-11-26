@@ -66,8 +66,7 @@ class EpgTimelineController extends GetxController {
   /// time is near the left edge. No-op until something has attached.
   void scrollToNow({bool animate = false}) {
     if (!timelineScrollController.hasClients) return;
-    final viewport =
-        timelineScrollController.positions.first.viewportDimension;
+    final viewport = timelineScrollController.positions.first.viewportDimension;
     final target = _offsetForNow(viewport);
     if (animate) {
       timelineScrollController.animateTo(
@@ -95,8 +94,10 @@ class EpgTimelineController extends GetxController {
     final now = DateTime.now();
     final minutes = now.difference(_todayMidnight()).inMinutes;
     final maxOffset = (dayWidth - viewport).clamp(0.0, dayWidth);
-    return (minutes * pxPerMinute - viewport * _nowViewportFraction)
-        .clamp(0.0, maxOffset);
+    return (minutes * pxPerMinute - viewport * _nowViewportFraction).clamp(
+      0.0,
+      maxOffset,
+    );
   }
 
   /// Horizontal pixel offset of [time] within [dayStart]'s timeline.
@@ -105,15 +106,55 @@ class EpgTimelineController extends GetxController {
   }
 }
 
-/// A [ScrollController] whose initial offset is "now" evaluated each time a
-/// scrollable attaches, not once at construction — so a controller created at
-/// app launch still opens on the current time hours later.
+/// The ruler and every channel row attach their own position to this one
+/// controller. A [ScrollController] only moves all of its positions together
+/// for its own `jumpTo`/`animateTo`; when the remote focuses a programme,
+/// `ensureVisible` scrolls just that row, and rows built later attached at
+/// "now". Both left rows (and the ruler) misaligned on TV. So:
+/// - a new position starts where the others are (or at "now" if it's the
+///   first), evaluated when it attaches, not once at construction — so a
+///   controller created at app launch still opens on the current time;
+/// - whenever one position moves, the others jump to the same offset.
 class _NowScrollController extends ScrollController {
   _NowScrollController() : super(keepScrollOffset: false);
 
+  final Map<ScrollPosition, VoidCallback> _listeners = {};
+  bool _syncing = false;
+
   @override
-  double get initialScrollOffset =>
-      EpgTimelineController._offsetForNow(
-        EpgTimelineController._estimatedViewport(),
-      );
+  double get initialScrollOffset => hasClients
+      ? positions.first.pixels
+      : EpgTimelineController._offsetForNow(
+          EpgTimelineController._estimatedViewport(),
+        );
+
+  @override
+  void attach(ScrollPosition position) {
+    super.attach(position);
+    void listener() => _syncFrom(position);
+    _listeners[position] = listener;
+    position.addListener(listener);
+  }
+
+  @override
+  void detach(ScrollPosition position) {
+    final listener = _listeners.remove(position);
+    if (listener != null) position.removeListener(listener);
+    super.detach(position);
+  }
+
+  void _syncFrom(ScrollPosition source) {
+    if (_syncing || !source.hasPixels) return;
+    _syncing = true;
+    try {
+      for (final other in positions) {
+        if (identical(other, source) || !other.hasPixels) continue;
+        if ((other.pixels - source.pixels).abs() > 0.5) {
+          other.jumpTo(source.pixels);
+        }
+      }
+    } finally {
+      _syncing = false;
+    }
+  }
 }

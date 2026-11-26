@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_almightyflippa/core/common/widgets/tv_focus_wrapper.dart';
 import 'package:get/get.dart';
@@ -41,6 +42,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return Scaffold(
       backgroundColor: context.palette.background,
       appBar: AppBar(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
         title: Text(
           'History',
           style: TextStyle(color: context.palette.textPrimary, fontWeight: FontWeight.bold),

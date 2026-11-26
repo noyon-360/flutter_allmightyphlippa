@@ -10,6 +10,7 @@ import '../../../core/utils/tv_device.dart';
 import '../../epg/services/epg_timeline_cache.dart';
 import '../controllers/live_video_play_controller.dart';
 import 'track_picker_dialog.dart';
+import '../utils/live_now_next.dart';
 
 /// Fully custom playback controls for the live video area. Tapping the video
 /// toggles the overlay: a top row (back, channel name, captions, audio track,
@@ -45,6 +46,15 @@ class LiveVideoControls extends StatefulWidget {
   final VoidCallback? onNextChannel;
   final VoidCallback? onPreviousChannel;
 
+  /// TV: channel logo / number for the info banner shown when a channel
+  /// starts (client: show channel info when switching).
+  final String channelLogo;
+  final int? channelNumber;
+
+  /// TV: current picture fit and how to change it (aspect ratio button).
+  final BoxFit? fit;
+  final ValueChanged<BoxFit>? onFitChanged;
+
   const LiveVideoControls({
     super.key,
     required this.streamId,
@@ -57,6 +67,10 @@ class LiveVideoControls extends StatefulWidget {
     this.onPictureInPicture,
     this.onNextChannel,
     this.onPreviousChannel,
+    this.channelLogo = '',
+    this.channelNumber,
+    this.fit,
+    this.onFitChanged,
   });
 
   @override
@@ -65,6 +79,11 @@ class LiveVideoControls extends StatefulWidget {
 
 class _LiveVideoControlsState extends State<LiveVideoControls> {
   bool _controlsVisible = true;
+
+  /// TV: the channel banner (logo, now / next, progress, resolution) shows
+  /// for a few seconds after a channel starts, separately from the controls.
+  bool _bannerVisible = TvDevice.isTv;
+  Timer? _bannerTimer;
   Timer? _hideTimer;
   Timer? _tickTimer;
 
@@ -83,11 +102,20 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
     );
     _resetHideTimer();
     if (TvDevice.isTv) {
+      widget.controller.loadFavorite(widget.streamId);
+      _bannerTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted) setState(() => _bannerVisible = false);
+      });
+      // Surfing channels shouldn't open the whole control overlay; the
+      // banner says what's on. OK brings the controls back.
+      _controlsVisible = false;
       // Start a remote user on play/pause, with the overlay showing — or on
       // the video area while the buffering spinner stands in for the button.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (_playPauseFocus.context != null) {
+        // Controls start hidden on TV; a hidden (excluded) button can't take
+        // focus, and with nothing focused the remote did nothing at all.
+        if (_controlsVisible && _playPauseFocus.context != null) {
           _playPauseFocus.requestFocus();
         } else {
           _videoFocus.requestFocus();
@@ -126,6 +154,7 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
   void dispose() {
     _hideTimer?.cancel();
     _tickTimer?.cancel();
+    _bannerTimer?.cancel();
     _bufferingWorker?.dispose();
     _videoFocus.dispose();
     _playPauseFocus.dispose();
@@ -245,6 +274,32 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
     );
   }
 
+  static const _fits = [BoxFit.contain, BoxFit.cover, BoxFit.fill];
+
+  String get _fitLabel => switch (widget.fit) {
+    BoxFit.cover => 'Aspect: Zoom',
+    BoxFit.fill => 'Aspect: Stretch',
+    _ => 'Aspect: Fit',
+  };
+
+  void _cycleFit() {
+    final index = _fits.indexOf(widget.fit ?? BoxFit.contain);
+    widget.onFitChanged?.call(_fits[(index + 1) % _fits.length]);
+    final next = _fits[(index + 1) % _fits.length];
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 1),
+          content: Text(switch (next) {
+            BoxFit.cover => 'Aspect ratio: Zoom',
+            BoxFit.fill => 'Aspect ratio: Stretch',
+            _ => 'Aspect ratio: Fit',
+          }),
+        ),
+      );
+  }
+
   void _showAudioTracks() {
     _resetHideTimer();
     final c = widget.controller;
@@ -353,6 +408,25 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
               ),
             ),
           ),
+          if (TvDevice.isTv)
+            Positioned(
+              left: 32,
+              right: 32,
+              bottom: 28,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _bannerVisible && !_controlsVisible ? 1 : 0,
+                  duration: const Duration(milliseconds: 250),
+                  child: _ChannelInfoBanner(
+                    streamId: widget.streamId,
+                    channelName: widget.channelName,
+                    channelLogo: widget.channelLogo,
+                    channelNumber: widget.channelNumber,
+                    controller: widget.controller,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -387,7 +461,11 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
       child: Row(
         children: [
-          _topIcon(Icons.adaptive.arrow_back, widget.onBack, tooltip: 'Back'),
+          // TV: the remote's Back does this (client: no on-screen back).
+          if (!TvDevice.isTv)
+            _topIcon(Icons.adaptive.arrow_back, widget.onBack, tooltip: 'Back')
+          else
+            const SizedBox(width: 16),
           Expanded(
             child: Text(
               widget.channelName,
@@ -427,6 +505,22 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
               ],
             );
           }),
+          if (TvDevice.isTv)
+            Obx(
+              () => _topIcon(
+                c.isFavorite.value ? Icons.favorite : Icons.favorite_border,
+                () => c.toggleFavorite(
+                  streamId: widget.streamId,
+                  channelName: widget.channelName,
+                  channelLogo: widget.channelLogo,
+                ),
+                tooltip: c.isFavorite.value
+                    ? 'Remove from favourites'
+                    : 'Add to favourites',
+              ),
+            ),
+          if (widget.onFitChanged != null)
+            _topIcon(Icons.aspect_ratio, _cycleFit, tooltip: _fitLabel),
           if (widget.onPictureInPicture != null)
             _topIcon(
               Icons.picture_in_picture_alt,
@@ -507,22 +601,24 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
                   current.timeRange,
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                focusColor: Colors.white30,
-                iconSize: 22,
-                color: Colors.white,
-                onPressed: () {
-                  _resetHideTimer();
-                  widget.onToggleFullScreen();
-                },
-                icon: Icon(
-                  widget.isFullScreen
-                      ? Icons.fullscreen_exit
-                      : Icons.fullscreen,
+              // TV is always full screen; Back closes the player.
+              if (!TvDevice.isTv)
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  focusColor: Colors.white30,
+                  iconSize: 22,
+                  color: Colors.white,
+                  onPressed: () {
+                    _resetHideTimer();
+                    widget.onToggleFullScreen();
+                  },
+                  icon: Icon(
+                    widget.isFullScreen
+                        ? Icons.fullscreen_exit
+                        : Icons.fullscreen,
+                  ),
                 ),
-              ),
             ],
           ),
           if (current != null) ...[
@@ -540,5 +636,196 @@ class _LiveVideoControlsState extends State<LiveVideoControls> {
         ],
       ),
     );
+  }
+}
+
+/// TV channel banner: logo, number, name, what's on now (time, progress,
+/// description), what's next and the picture's real resolution (client,
+/// Android TV V1, section 3).
+class _ChannelInfoBanner extends StatelessWidget {
+  final int streamId;
+  final String channelName;
+  final String channelLogo;
+  final int? channelNumber;
+  final LiveVideoPlayController controller;
+
+  const _ChannelInfoBanner({
+    required this.streamId,
+    required this.channelName,
+    required this.channelLogo,
+    required this.channelNumber,
+    required this.controller,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cache = Get.find<EpgTimelineCache>();
+    return Obx(() {
+      final now = DateTime.now();
+      final programs = cache.peekAround(streamId, now);
+      final nowNext = liveNowNext(programs, now);
+      final current = nowNext.current;
+      final next = nowNext.next;
+      final quality = liveQualityLabel(controller.videoHeight.value);
+      final favorite = controller.isFavorite.value;
+
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 96,
+              height: 60,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white10,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: channelLogo.isEmpty
+                  ? const Icon(Icons.live_tv, color: Colors.white54)
+                  : Image.network(
+                      channelLogo,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.live_tv, color: Colors.white54),
+                    ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      if (channelNumber != null && channelNumber! > 0) ...[
+                        Text(
+                          '$channelNumber',
+                          style: const TextStyle(
+                            color: AppColors.red,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(
+                          channelName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (favorite) ...[
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.favorite,
+                          color: AppColors.red,
+                          size: 15,
+                        ),
+                      ],
+                      const Spacer(),
+                      if (quality != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white70),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            quality,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    current?.title ?? 'No programme information',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (current != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Text(
+                          current.timeRange,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: liveProgress(current, now),
+                              minHeight: 4,
+                              backgroundColor: Colors.white24,
+                              valueColor: const AlwaysStoppedAnimation(
+                                AppColors.red,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (current.description.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        current.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                  if (next != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Next  ${next.timeRange}  ${next.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    });
   }
 }

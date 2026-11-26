@@ -21,6 +21,10 @@ class PrimaryButton extends StatelessWidget {
   final double borderRadius;
   final FocusNode? focusNode;
 
+  /// Takes D-pad focus when the screen opens (TV); without a focused
+  /// widget the remote's OK does nothing.
+  final bool autofocus;
+
   const PrimaryButton({
     super.key,
     this.onApiPressed,
@@ -35,6 +39,7 @@ class PrimaryButton extends StatelessWidget {
     this.textColor,
     this.borderRadius = 25.0,
     this.focusNode,
+    this.autofocus = false,
   });
 
   String get _uniqueTag => tag ?? text;
@@ -47,6 +52,7 @@ class PrimaryButton extends StatelessWidget {
 
     return TvFocusWrapper(
       focusNode: focusNode,
+      autofocus: autofocus,
       onTap: onApiPressed != null
           ? () async {
               if (isLoading.value) return;
@@ -135,6 +141,7 @@ class SecondaryButton extends StatelessWidget {
   final Color? backgroundColor;
   final double borderRadius;
   final FocusNode? focusNode;
+  final bool autofocus;
   final double borderWidth;
   final Widget? iconLeft;
   final Widget? iconRight;
@@ -155,6 +162,7 @@ class SecondaryButton extends StatelessWidget {
     this.iconLeft,
     this.iconRight,
     this.focusNode,
+    this.autofocus = false,
   });
 
   String get _uniqueTag => tag ?? text;
@@ -167,6 +175,7 @@ class SecondaryButton extends StatelessWidget {
 
     return TvFocusWrapper(
       focusNode: focusNode,
+      autofocus: autofocus,
       onTap: onApiPressed != null
           ? () async {
               if (isLoading.value) return;

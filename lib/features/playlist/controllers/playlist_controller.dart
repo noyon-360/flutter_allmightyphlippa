@@ -1,8 +1,8 @@
 import 'dart:async';
+import '../../../core/services/viewer_profile_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_almightyflippa/core/services/auth_storage_service.dart';
-import 'package:flutter_almightyflippa/features/bottom_nav/screens/bottom_nav_screen.dart';
 import 'package:flutter_almightyflippa/features/genre/controllers/genre_controller.dart';
 import 'package:flutter_almightyflippa/features/movie/controllers/movie_controller.dart';
 import 'package:flutter_almightyflippa/features/profile/controller/profile_controller.dart';
@@ -372,7 +372,8 @@ class PlaylistController extends GetxController {
 
           await updateControllers();
 
-          Get.to(() => BottomNavScreen());
+          // Asks "Who's Watching" only if this device hasn't chosen yet.
+          await ViewerProfileService.to.openMainApp();
         },
       );
     }
@@ -449,7 +450,7 @@ class PlaylistController extends GetxController {
 
     await updateControllers();
 
-    Get.offAll(() => BottomNavScreen());
+    await ViewerProfileService.to.openMainApp();
     if (thenOpen != null) Get.to(thenOpen);
   }
 }

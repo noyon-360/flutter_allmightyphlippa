@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -27,7 +28,9 @@ class ActorScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: const BackButton(color: Colors.white),
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : const BackButton(color: Colors.white),
       ),
       body: Obx(() {
         final loading =

@@ -21,7 +21,9 @@ class NotificationsScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : IconButton(
           icon: Icon(Icons.adaptive.arrow_back, color: context.palette.textPrimary),
           onPressed: Get.back,
         ),

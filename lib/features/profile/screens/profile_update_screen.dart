@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -85,7 +86,9 @@ class _ProfileUpdateScreenState extends State<ProfileUpdateScreen> {
       appBar: AppBar(
         backgroundColor: context.palette.background,
         elevation: 0,
-        leading: BackButton(),
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : BackButton(),
         title: Text(
           'My Profile',
           style: TextStyle(

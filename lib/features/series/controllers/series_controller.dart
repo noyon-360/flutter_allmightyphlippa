@@ -123,10 +123,16 @@ class SeriesController extends GetxController {
     }
   }
 
-  Future<void> getSeriesDetails({required int streamId}) async {
-    if (isLoading.value) return;
+  /// Details have their own flag: sharing `isLoading` with the list made
+  /// the Series grid behind the details page swap to a spinner, so Back
+  /// landed at the top with nothing focused (and a details request made
+  /// while the list was loading was skipped).
+  final isDetailLoading = false.obs;
 
-    isLoading.value = true;
+  Future<void> getSeriesDetails({required int streamId}) async {
+    if (isDetailLoading.value) return;
+
+    isDetailLoading.value = true;
 
     final response = await _seriesRepo.getSeriesDetails(streamId: streamId);
 
@@ -140,6 +146,6 @@ class SeriesController extends GetxController {
       },
     );
 
-    isLoading.value = false;
+    isDetailLoading.value = false;
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_almightyflippa/features/playlist/models/server_request_model.dart';
@@ -21,6 +22,8 @@ class DownloadsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: context.palette.background,
       appBar: AppBar(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
         backgroundColor: context.palette.background,
         title: Text('Downloads', style: TextStyle(color: context.palette.textPrimary)),
         iconTheme: IconThemeData(color: context.palette.textPrimary),

@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -17,7 +18,9 @@ class SubscriptionHistoryScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: context.palette.background,
         elevation: 0,
-        leading: IconButton(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : IconButton(
           icon: Icon(Icons.adaptive.arrow_back, color: context.palette.textPrimary),
           onPressed: () => Get.back(),
         ),

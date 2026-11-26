@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -104,6 +105,8 @@ class _ParentalLockScreenState extends State<ParentalLockScreen> {
     return Scaffold(
       backgroundColor: p.background,
       appBar: AppBar(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
         backgroundColor: p.background,
         foregroundColor: p.textPrimary,
         title: const Text('Parental lock'),

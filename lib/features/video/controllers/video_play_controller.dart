@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../utils/category_lookup.dart';
+import '../utils/episode_order.dart';
+import '../services/tv_video_config.dart';
 import 'package:flutter_almightyflippa/features/playlist/models/server_request_model.dart';
 import 'package:flutx_core/core/debug_print.dart';
 import 'package:get/get.dart';
@@ -86,7 +89,9 @@ class VideoPlayController extends GetxController {
     if (_currentPlayUrl == null) return 'mkv';
     final path = Uri.tryParse(_currentPlayUrl!)?.path ?? '';
     final dot = path.lastIndexOf('.');
-    return (dot >= 0 && dot < path.length - 1) ? path.substring(dot + 1) : 'mkv';
+    return (dot >= 0 && dot < path.length - 1)
+        ? path.substring(dot + 1)
+        : 'mkv';
   }
 
   String? get currentThumbnail {
@@ -115,7 +120,10 @@ class VideoPlayController extends GetxController {
     player = Player(
       configuration: const PlayerConfiguration(bufferSize: 128 * 1024 * 1024),
     );
-    videoController = VideoController(player);
+    videoController = VideoController(
+      player,
+      configuration: playerVideoConfiguration(),
+    );
     _setupTracksListener();
     _errorSubscription = player.stream.error.listen((error) {
       DPrint.error("Player error for url $_currentPlayUrl: $error");
@@ -313,7 +321,11 @@ class VideoPlayController extends GetxController {
     }
   }
 
-  Future<void> _loadMovie(int streamId, {bool autoPlay = true, String? localPath}) async {
+  Future<void> _loadMovie(
+    int streamId, {
+    bool autoPlay = true,
+    String? localPath,
+  }) async {
     _currentVideoId = streamId.toString();
     _currentVideoType = 'movie';
 
@@ -351,6 +363,16 @@ class VideoPlayController extends GetxController {
       return a.compareTo(b);
     });
     return keys;
+  }
+
+  /// The episode [delta] places from the one playing (TV player's
+  /// Previous / Next), across seasons.
+  Episode? adjacentEpisode(int delta) {
+    final episodes = seriesCtrl.singleSeries.value?.data?.episodes;
+    final ordered = flattenSeasons(episodes, sortedSeasonKeys(episodes));
+    final current = currentEpisode.value;
+    if (current == null) return null;
+    return adjacentItem<Episode>(ordered, (e) => e.id == current.id, delta);
   }
 
   /// Used by the "Watch Now" button and the play overlay to start a series
@@ -469,7 +491,10 @@ class VideoPlayController extends GetxController {
 
       // Play from local file if downloaded
       if (Get.isRegistered<DownloadController>()) {
-        final localFile = DownloadController.to.localPath(_currentVideoId!, 'series');
+        final localFile = DownloadController.to.localPath(
+          _currentVideoId!,
+          'series',
+        );
         if (localFile != null) {
           await _initializePlayer(localFile, autoPlay: autoPlay);
           return;
@@ -479,13 +504,18 @@ class VideoPlayController extends GetxController {
       final storage = AuthStorageService();
       final playlistData = await storage.getPlaylistData();
       final urlObject = Uri.parse(playlistData.url);
-      final fileExt = episode.containerExtension != null && episode.containerExtension!.isNotEmpty
+      final fileExt =
+          episode.containerExtension != null &&
+              episode.containerExtension!.isNotEmpty
           ? episode.containerExtension
           : 'mkv';
 
-      final playUrl = urlObject.replace(
-        path: '/series/${playlistData.username}/${playlistData.password}/${episode.id}.$fileExt'
-      ).toString();
+      final playUrl = urlObject
+          .replace(
+            path:
+                '/series/${playlistData.username}/${playlistData.password}/${episode.id}.$fileExt',
+          )
+          .toString();
 
       await _initializePlayer(playUrl, autoPlay: autoPlay);
     } catch (e) {
@@ -494,7 +524,10 @@ class VideoPlayController extends GetxController {
     }
   }
 
-  Future<void> _initializePlayer(String videoUrl, {bool autoPlay = true}) async {
+  Future<void> _initializePlayer(
+    String videoUrl, {
+    bool autoPlay = true,
+  }) async {
     _currentPlayUrl = videoUrl;
     try {
       // 1. Fetch resume position if we have video info
@@ -551,7 +584,10 @@ class VideoPlayController extends GetxController {
       if (!isSubscribed) {
         // Limit resolution for non-subscribed users
         try {
-          await (player.platform as dynamic).setProperty('video-max-height', '480');
+          await (player.platform as dynamic).setProperty(
+            'video-max-height',
+            '480',
+          );
           DPrint.log("Non-subscribed user: limiting quality to 480p");
         } catch (e) {
           DPrint.log("Error setting quality limit: $e");
@@ -559,7 +595,10 @@ class VideoPlayController extends GetxController {
       } else {
         // Reset quality for subscribed users
         try {
-          await (player.platform as dynamic).setProperty('video-max-height', '0');
+          await (player.platform as dynamic).setProperty(
+            'video-max-height',
+            '0',
+          );
           DPrint.log("Subscribed user: full quality enabled");
         } catch (e) {
           DPrint.log("Error resetting quality limit: $e");
@@ -569,7 +608,7 @@ class VideoPlayController extends GetxController {
       await _applyStreamingProperties();
 
       DPrint.log("Opening video URL: $videoUrl");
-      await player.open(Media(videoUrl), play: false);
+      await player.open(Media(debugVodUrlOverride(videoUrl)), play: false);
 
       if (startPosition > Duration.zero) {
         // Wait for player to be ready (has duration)
@@ -676,6 +715,8 @@ class VideoPlayController extends GetxController {
           videoType: favoriteVideoType,
           thumbnail: favoriteThumbnail,
           isLoved: newValue,
+          categoryId: _categoryId,
+          categoryName: _categoryName,
         ),
       );
       if (result.isRight()) {
@@ -787,7 +828,7 @@ class VideoPlayController extends GetxController {
     final duration = player.state.duration;
 
     if (duration == Duration.zero) return;
-    
+
     final currentTimeSec = position.inSeconds.toDouble();
     final durationSec = duration.inSeconds.toDouble();
 
@@ -810,9 +851,21 @@ class VideoPlayController extends GetxController {
         seasonNumber: currentEpisode.value?.season,
         episodeNumber: currentEpisode.value?.episodeNum,
         thumbnail: _getThumbnail(),
+        categoryId: _categoryId,
+        categoryName: _categoryName,
       ),
     );
   }
+
+  /// Category of the movie / series being shown, for history badges.
+  String? get _categoryId => currentType.value == ServerType.movies
+      ? movieCtrl.movie.value?.streamData.movieData.categoryId
+      : seriesCtrl.singleSeries.value?.data?.info?.categoryId;
+
+  String? get _categoryName => categoryNameFor(
+    currentType.value == ServerType.movies ? 'movies' : 'series',
+    _categoryId,
+  );
 
   String? _getThumbnail() {
     if (_currentVideoType == 'movie') {

@@ -1,6 +1,7 @@
 // lib/core/network/api_client.dart
 
 import 'dart:async';
+import '../services/viewer_profile_service.dart';
 import 'dart:convert';
 import 'package:dartz/dartz.dart';
 import 'package:dio/dio.dart';
@@ -722,6 +723,14 @@ class ApiClient {
       options.headers!['Authorization'] = 'Bearer $accessToken';
     }
     options.headers!['X-Device-ID'] = deviceId;
+    // Viewer profile ("Who's Watching"); without it the backend uses the
+    // account's main profile.
+    final profileId = Get.isRegistered<ViewerProfileService>()
+        ? Get.find<ViewerProfileService>().headerProfileId
+        : null;
+    if (profileId != null && profileId.isNotEmpty) {
+      options.headers!['X-Profile-ID'] = profileId;
+    }
 
     if (kDebugMode) DPrint.log("Authorization header : ${options.headers}");
     return options;
@@ -729,6 +738,14 @@ class ApiClient {
 
   /// Updated error handling to return NetworkFailure instead of ApiResult
   NetworkFailure _handleDioError(DioException error) {
+    // The profile in use was deleted on another device: ask again.
+    final body = error.response?.data;
+    if (error.response?.statusCode == 409 &&
+        body is Map &&
+        '${body['message']}'.contains('PROFILE_NOT_FOUND') &&
+        Get.isRegistered<ViewerProfileService>()) {
+      Get.find<ViewerProfileService>().handleProfileGone();
+    }
     // Check if we have a response with error details
     if (error.response != null) {
       if (kDebugMode) DPrint.log("** Dio Error: ${error.response!.data}");

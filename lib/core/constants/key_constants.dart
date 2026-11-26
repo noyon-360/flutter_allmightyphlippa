@@ -22,6 +22,9 @@ class KeyConstants {
 
   static const String themeMode = 'theme_mode';
 
+  /// Viewer profile last chosen on this device ("Who's Watching").
+  static const String activeViewerProfileId = 'active_viewer_profile_id';
+
   // Parental lock: PIN hash + salt in secure storage, the rest in Hive.
   static const String parentalPinHash = 'parental_pin_hash';
   static const String parentalPinSalt = 'parental_pin_salt';

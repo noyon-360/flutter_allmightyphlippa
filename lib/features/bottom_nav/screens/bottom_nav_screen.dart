@@ -9,7 +9,7 @@ import '../../series/screens/series_screen.dart';
 import '../../tv/screens/live_tv_screen.dart';
 import '../controllers/bottom_nav_controller.dart';
 import '../widgets/floating_nav_bar.dart';
-import '../widgets/tv_nav_rail.dart';
+import '../widgets/tv_shell.dart';
 
 class BottomNavScreen extends StatelessWidget {
   const BottomNavScreen({super.key});
@@ -83,36 +83,9 @@ class BottomNavScreen extends StatelessWidget {
     );
   }
 
-  /// TV: a navigation rail on the left instead of the phone's bottom bar.
+  /// TV: a collapsible navigation rail on the left instead of the phone's
+  /// bottom bar.
   Widget _buildTvScaffold(BottomNavController controller, List<Widget> pages) {
-    return Scaffold(
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Obx(
-            () => TvNavRail(
-              items: _items,
-              selectedIndex: controller.selectedIndex.value,
-              onSelected: controller.changeIndex,
-            ),
-          ),
-          Expanded(
-            // The rail already covers the left edge, so only the top, right
-            // and bottom need the overscan-safe margin.
-            child: SafeArea(
-              left: false,
-              child: Builder(
-                builder: (context) => MediaQuery.removePadding(
-                  context: context,
-                  removeLeft: true,
-                  removeTop: true,
-                  child: Obx(() => pages[controller.selectedIndex.value]),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return TvShell(controller: controller, items: _items, pages: pages);
   }
 }

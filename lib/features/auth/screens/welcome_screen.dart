@@ -8,6 +8,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/config/app_theme.dart';
 import '../../../core/services/secure_store_services.dart';
 import '../../../core/common/widgets/tv_focus_wrapper.dart';
+import '../../../core/utils/tv_device.dart';
 import '../../app/screens/app_decision_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -197,6 +198,9 @@ class WelcomeScreen extends StatelessWidget {
                   );
                 },
                 text: "Get Started",
+                // TV: nothing had focus on this screen, so OK did nothing
+                // and Down landed on a page dot.
+                autofocus: TvDevice.isTv,
               ),
             ),
           ],

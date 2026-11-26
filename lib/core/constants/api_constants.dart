@@ -1,11 +1,18 @@
 class ApiConstants {
   /// [Base Configuration]
-  // static const String baseDomain = 'http://10.10.26.115:5001'; // Noyon Office
-  // static const String baseDomain = 'http://192.168.0.218:5001'; // Noyon Home
-  // static const String baseDomain =
-  //     'http://localhost:5001'; // Noyon Office wifi
+  // static const String baseDomain = 'http://192.168.0.109:5001'; // Noyon Office
 
-  static const String baseDomain = 'https://api.labbytv.com'; // PRODUCTION
+  static const String _productionDomain = 'https://api.labbytv.com';
+
+  /// PRODUCTION. Debug builds can point at a local backend with
+  /// `--dart-define=LABBY_API_BASE=http://10.0.2.2:5099` (emulator → this
+  /// computer); release builds always use production.
+  static const String baseDomain = bool.fromEnvironment('dart.vm.product')
+      ? _productionDomain
+      : String.fromEnvironment(
+          'LABBY_API_BASE',
+          defaultValue: _productionDomain,
+        );
 
   static const String baseUrl = '$baseDomain/api/v1';
 
@@ -45,6 +52,7 @@ class ApiConstants {
 
   static VideoEndpoints get video => VideoEndpoints();
   static WatchLaterEndpoints get watchLater => WatchLaterEndpoints();
+  static ViewerProfileEndpoints get viewerProfiles => ViewerProfileEndpoints();
 
   static PaymentEndpoints get payment => PaymentEndpoints();
   static GenreEndpoints get genre => GenreEndpoints();
@@ -113,6 +121,16 @@ class VideoEndpoints {
   final String getWatchHistory = '$_base/history';
   final String getVideoStatus = '$_base/status';
   final String getFavorites = '$_base/favorites';
+}
+
+/// Viewer profiles ("Who's Watching"); not `UserEndpoints.profile`, which
+/// is the account's own details.
+class ViewerProfileEndpoints {
+  static const String _base = '${ApiConstants.baseUrl}/profiles';
+
+  final String list = _base;
+  final String create = _base;
+  String byId(String id) => '$_base/$id';
 }
 
 class WatchLaterEndpoints {

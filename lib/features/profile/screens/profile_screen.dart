@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/viewer_profile_service.dart';
+import '../../viewer_profiles/screens/who_is_watching_screen.dart';
 import 'package:flutter_almightyflippa/core/common/widgets/premium_upsell_dialog.dart';
 import 'package:flutter_almightyflippa/core/constants/app_colors.dart';
 import 'package:flutter_almightyflippa/core/constants/assest_const.dart'
@@ -188,6 +190,8 @@ class ProfileScreen extends StatelessWidget {
                           final history =
                               watchHistoryService.watchHistory[index];
                           return TvFocusWrapper(
+                            margin: const EdgeInsets.only(right: 12),
+                            borderRadius: 12,
                             onTap: () {
                               final streamId = int.tryParse(history.videoId);
                               if (streamId == null) return;
@@ -218,9 +222,8 @@ class ProfileScreen extends StatelessWidget {
                                 );
                               }
                             },
-                            child: Container(
+                            child: SizedBox(
                               width: 140,
-                              margin: const EdgeInsets.only(right: 12),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -337,6 +340,21 @@ class ProfileScreen extends StatelessWidget {
               }),
 
               // Menu Items
+              // "Who's Watching": shows who's watching now, opens the picker.
+              Obx(() {
+                final viewer = ViewerProfileService.to.current.value;
+                return _buildMenuItem(
+                  context,
+                  iconAsset: '',
+                  isSvg: false,
+                  iconData: Icons.switch_account,
+                  iconColor: Colors.tealAccent,
+                  title: viewer == null
+                      ? 'Switch Profile'
+                      : 'Switch Profile (${viewer.name})',
+                  onTap: () => Get.to(() => const WhoIsWatchingScreen()),
+                );
+              }),
               _buildMenuItem(
                 context,
                 iconAsset: '', // Using Material Icon
@@ -566,6 +584,10 @@ class ProfileScreen extends StatelessWidget {
                                 Expanded(
                                   child: SecondaryButton(
                                     text: "Cancel",
+                                    // TV: start on the safe choice; with
+                                    // nothing focused, a stray press could
+                                    // land on the destructive button.
+                                    autofocus: TvDevice.isTv,
                                     height: 45,
                                     borderRadius: 45,
                                     onSimplePressed: () => Get.back(),
@@ -622,6 +644,10 @@ class ProfileScreen extends StatelessWidget {
                                 Expanded(
                                   child: SecondaryButton(
                                     text: "Cancel",
+                                    // TV: start on the safe choice; with
+                                    // nothing focused, a stray press could
+                                    // land on the destructive button.
+                                    autofocus: TvDevice.isTv,
                                     height: 45,
                                     borderRadius: 45,
                                     onSimplePressed: () => Get.back(),

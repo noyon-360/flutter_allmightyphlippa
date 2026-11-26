@@ -48,6 +48,19 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
     with WidgetsBindingObserver {
   final controller = Get.put(VideoPlayController());
   final ScrollController _scrollController = ScrollController();
+
+  /// TV: one focus node per season chip, so Down from the action buttons
+  /// can land on the selected season (it sits on the left, outside the
+  /// straight-down path from the centred buttons).
+  final Map<String, FocusNode> _seasonFocusNodes = {};
+
+  /// TV: the first episode row, so Up from it returns to the selected
+  /// season instead of whichever chip happens to be nearest.
+  final FocusNode _firstEpisodeNode = FocusNode(debugLabel: 'first episode');
+  FocusNode _seasonNode(String key) => _seasonFocusNodes.putIfAbsent(
+    key,
+    () => FocusNode(debugLabel: 'season $key'),
+  );
   final CastService _castService = Get.find<CastService>();
 
   late final PiPService _pipService;
@@ -125,6 +138,10 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
   @override
   void dispose() {
     _scrollController.dispose();
+    for (final node in _seasonFocusNodes.values) {
+      node.dispose();
+    }
+    _firstEpisodeNode.dispose();
     _pipArmWorker?.dispose();
     _pipService.dispose();
     _castService.onCastStarted = null;
@@ -304,7 +321,7 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
                       // focusable, but invisible. Cap it and let the 16:9
                       // box shrink and centre instead.
                       maxHeight: TvDevice.isTv
-                          ? constraints.maxHeight * 0.55
+                          ? constraints.maxHeight * 0.4
                           : constraints.maxHeight,
                     ),
                     child: Container(
@@ -388,16 +405,19 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
                                     ),
                                   ),
                                 ),
-                                Positioned(
-                                  top: 10,
-                                  left: 10,
-                                  child: TvFocusWrapper(
-                                    onTap: () => Navigator.pop(context),
-                                    child: const BackButton(
-                                      color: Colors.white,
+                                // TV: the remote's Back does this; an
+                                // on-screen one is just an extra stop.
+                                if (!TvDevice.isTv)
+                                  Positioned(
+                                    top: 10,
+                                    left: 10,
+                                    child: TvFocusWrapper(
+                                      onTap: () => Navigator.pop(context),
+                                      child: const BackButton(
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
-                                ),
                               ],
                             );
                           }
@@ -470,8 +490,17 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
                                   controller: controller.videoController,
                                   controls: TvDevice.isTv
                                       ? (state) => TvVodControls(
-                                          player: controller.player,
-                                          title: () => controller.title,
+                                          controller: controller,
+                                          state: state,
+                                          // Back from fullscreen ends
+                                          // playback: the page shows the
+                                          // poster with Play / Resume, not a
+                                          // small paused box.
+                                          onExitFullscreen: () {
+                                            controller.player.pause();
+                                            controller.hasStartedPlaying.value =
+                                                false;
+                                          },
                                         )
                                       : AdaptiveVideoControls,
                                   fit: BoxFit.cover,
@@ -520,16 +549,17 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
                                     ),
                                   );
                                 }),
-                                Positioned(
-                                  top: 10,
-                                  left: 10,
-                                  child: TvFocusWrapper(
-                                    onTap: () => Navigator.pop(context),
-                                    child: const BackButton(
-                                      color: Colors.white,
+                                if (!TvDevice.isTv)
+                                  Positioned(
+                                    top: 10,
+                                    left: 10,
+                                    child: TvFocusWrapper(
+                                      onTap: () => Navigator.pop(context),
+                                      child: const BackButton(
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
-                                ),
                                 Positioned(
                                   top: 10,
                                   right: 10,
@@ -716,121 +746,127 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
                                   }),
                                   const SizedBox(height: 16),
                                   Center(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        TvFocusWrapper(
-                                          onTap: () =>
-                                              controller.toggleFavorite(),
-                                          child: SizedBox(
-                                            width: 72,
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.stretch,
-                                              children: [
-                                                Obx(
-                                                  () => AnimatedOpacity(
-                                                    opacity:
-                                                        controller
-                                                            .isTogglingFavorite
-                                                            .value
-                                                        ? 0.5
-                                                        : 1.0,
-                                                    duration: const Duration(
-                                                      milliseconds: 150,
+                                    child: Focus(
+                                      canRequestFocus: false,
+                                      skipTraversal: true,
+                                      onKeyEvent: _downToSeasons,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          TvFocusWrapper(
+                                            onTap: () =>
+                                                controller.toggleFavorite(),
+                                            child: SizedBox(
+                                              width: 72,
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  Obx(
+                                                    () => AnimatedOpacity(
+                                                      opacity:
+                                                          controller
+                                                              .isTogglingFavorite
+                                                              .value
+                                                          ? 0.5
+                                                          : 1.0,
+                                                      duration: const Duration(
+                                                        milliseconds: 150,
+                                                      ),
+                                                      child: Icon(
+                                                        controller.isLoved.value
+                                                            ? Icons.favorite
+                                                            : Icons
+                                                                  .favorite_border,
+                                                        color: Colors.white,
+                                                        size: 28,
+                                                      ),
                                                     ),
-                                                    child: Icon(
-                                                      controller.isLoved.value
-                                                          ? Icons.favorite
-                                                          : Icons
-                                                                .favorite_border,
+                                                  ),
+                                                  // const SizedBox(height: 4),
+                                                  const Text(
+                                                    "Favourite",
+                                                    style: TextStyle(
                                                       color: Colors.white,
-                                                      size: 28,
+                                                      fontSize: 12,
                                                     ),
+                                                    textAlign: TextAlign.center,
                                                   ),
-                                                ),
-                                                // const SizedBox(height: 4),
-                                                const Text(
-                                                  "Favourite",
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
-                                                  ),
-                                                  textAlign: TextAlign.center,
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 24),
-                                        _buildWatchLaterButton(),
-                                        // No downloads on TV (little storage,
-                                        // nowhere to watch offline). Checked
-                                        // outside the Obx: inside it, isTv
-                                        // short-circuits before any Rx is
-                                        // read and GetX throws "improper use".
-                                        if (!TvDevice.isTv)
-                                          Obx(() {
-                                            if (!controller
-                                                .isVideoInitialized
-                                                .value) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            final vid =
-                                                controller.currentVideoId;
-                                            final vtype =
-                                                controller.currentVideoType;
-                                            final url =
-                                                controller.currentPlayUrl;
-                                            if (vid == null ||
-                                                vtype == null ||
-                                                url == null) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            return Padding(
-                                              padding: const EdgeInsets.only(
-                                                left: 24,
-                                              ),
-                                              child: SizedBox(
-                                                width: 72,
-                                                child: Column(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment
-                                                          .stretch,
-                                                  children: [
-                                                    Center(
-                                                      child: DownloadButton(
-                                                        videoId: vid,
-                                                        videoType: vtype,
-                                                        title: controller.title,
-                                                        url: url,
-                                                        ext: controller
-                                                            .currentExt,
-                                                        thumbnail: controller
-                                                            .currentThumbnail,
-                                                        iconSize: 28,
-                                                      ),
-                                                    ),
-                                                    const Text(
-                                                      'Download',
-                                                      style: TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 12,
-                                                      ),
-                                                      textAlign:
-                                                          TextAlign.center,
-                                                    ),
-                                                  ],
+                                          const SizedBox(width: 24),
+                                          _buildWatchLaterButton(),
+                                          // No downloads on TV (little storage,
+                                          // nowhere to watch offline). Checked
+                                          // outside the Obx: inside it, isTv
+                                          // short-circuits before any Rx is
+                                          // read and GetX throws "improper use".
+                                          if (!TvDevice.isTv)
+                                            Obx(() {
+                                              if (!controller
+                                                  .isVideoInitialized
+                                                  .value) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              final vid =
+                                                  controller.currentVideoId;
+                                              final vtype =
+                                                  controller.currentVideoType;
+                                              final url =
+                                                  controller.currentPlayUrl;
+                                              if (vid == null ||
+                                                  vtype == null ||
+                                                  url == null) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              return Padding(
+                                                padding: const EdgeInsets.only(
+                                                  left: 24,
                                                 ),
-                                              ),
-                                            );
-                                          }),
-                                      ],
+                                                child: SizedBox(
+                                                  width: 72,
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .stretch,
+                                                    children: [
+                                                      Center(
+                                                        child: DownloadButton(
+                                                          videoId: vid,
+                                                          videoType: vtype,
+                                                          title:
+                                                              controller.title,
+                                                          url: url,
+                                                          ext: controller
+                                                              .currentExt,
+                                                          thumbnail: controller
+                                                              .currentThumbnail,
+                                                          iconSize: 28,
+                                                        ),
+                                                      ),
+                                                      const Text(
+                                                        'Download',
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 12,
+                                                        ),
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            }),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1085,6 +1121,7 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
               final seasonKey = seasonKeys[index];
               final isSelected = seasonKey == selected;
               return TvFocusWrapper(
+                focusNode: TvDevice.isTv ? _seasonNode(seasonKey) : null,
                 onTap: () => controller.changeSeason(seasonKey),
                 child: Container(
                   alignment: Alignment.center,
@@ -1134,119 +1171,175 @@ class _VideoPlayScreenState extends State<VideoPlayScreen>
         final seasonKey = controller.selectedSeason.value ?? seasonKeys.first;
         final seasonEpisodes = episodesMap[seasonKey] ?? const [];
 
-        return ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: seasonEpisodes.length,
-          itemBuilder: (context, index) {
-            final episode = seasonEpisodes[index];
+        // A Column, not a nested ListView: the remote's Up/Down skips items
+        // inside a nested scrollable, so episodes were unreachable on TV
+        // (Down from the seasons jumped straight to "Other Series").
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _upToSeasons,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: List.generate(seasonEpisodes.length, (index) {
+              final episode = seasonEpisodes[index];
 
-            return Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 8.0,
-              ),
-              child: Obx(() {
-                final isPlaying =
-                    controller.currentEpisode.value?.id == episode.id;
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 8.0,
+                ),
+                child: Obx(() {
+                  final isPlaying =
+                      controller.currentEpisode.value?.id == episode.id;
 
-                return TvFocusWrapper(
-                  onTap: () {
-                    controller.playEpisode(episode);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isPlaying
-                          ? AppColors.red.withOpacity(0.1)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      border: isPlaying
-                          ? Border.all(color: AppColors.red.withOpacity(0.5))
-                          : null,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 100,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: AppColors.containerBgColor,
-                            borderRadius: BorderRadius.circular(8),
-                            image:
-                                episode.info?.movieImage != null &&
-                                    episode.info!.movieImage!.isNotEmpty
-                                ? DecorationImage(
-                                    image: NetworkImage(
-                                      episode.info!.movieImage!,
+                  return TvFocusWrapper(
+                    focusNode: TvDevice.isTv && index == 0
+                        ? _firstEpisodeNode
+                        : null,
+                    onTap: () {
+                      controller.playEpisode(episode);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: isPlaying
+                            ? AppColors.red.withOpacity(0.1)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        border: isPlaying
+                            ? Border.all(color: AppColors.red.withOpacity(0.5))
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 100,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              color: AppColors.containerBgColor,
+                              borderRadius: BorderRadius.circular(8),
+                              image:
+                                  episode.info?.movieImage != null &&
+                                      episode.info!.movieImage!.isNotEmpty
+                                  ? DecorationImage(
+                                      image: NetworkImage(
+                                        episode.info!.movieImage!,
+                                      ),
+                                      fit: BoxFit.cover,
+                                      onError: (_, __) {},
+                                    )
+                                  : null,
+                            ),
+                            child:
+                                episode.info?.movieImage == null ||
+                                    episode.info!.movieImage!.isEmpty
+                                ? const Icon(
+                                    Icons.play_circle_outline,
+                                    color: AppColors.iconColor,
+                                  )
+                                : isPlaying
+                                ? const Center(
+                                    child: Icon(
+                                      Icons.play_arrow,
+                                      color: Colors.white,
+                                      size: 30,
                                     ),
-                                    fit: BoxFit.cover,
-                                    onError: (_, __) {},
                                   )
                                 : null,
                           ),
-                          child:
-                              episode.info?.movieImage == null ||
-                                  episode.info!.movieImage!.isEmpty
-                              ? const Icon(
-                                  Icons.play_circle_outline,
-                                  color: AppColors.iconColor,
-                                )
-                              : isPlaying
-                              ? const Center(
-                                  child: Icon(
-                                    Icons.play_arrow,
-                                    color: Colors.white,
-                                    size: 30,
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  episode.title ??
+                                      "Episode ${episode.episodeNum}",
+                                  style: TextStyle(
+                                    color: isPlaying
+                                        ? AppColors.red
+                                        : AppColors.primaryWhite,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                episode.title ??
-                                    "Episode ${episode.episodeNum}",
-                                style: TextStyle(
-                                  color: isPlaying
-                                      ? AppColors.red
-                                      : AppColors.primaryWhite,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'S${episode.season} E${episode.episodeNum} | ${episode.info?.duration ?? ""}',
-                                style: const TextStyle(
-                                  color: AppColors.primaryGray,
-                                  fontSize: 12,
+                                const SizedBox(height: 4),
+                                Text(
+                                  'S${episode.season} E${episode.episodeNum} | ${episode.info?.duration ?? ""}',
+                                  style: const TextStyle(
+                                    color: AppColors.primaryGray,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        if (isPlaying)
-                          const Icon(
-                            Icons.equalizer,
-                            color: AppColors.red,
-                            size: 20,
-                          ),
-                      ],
+                          if (isPlaying)
+                            const Icon(
+                              Icons.equalizer,
+                              color: AppColors.red,
+                              size: 20,
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              }),
-            );
-          },
+                  );
+                }),
+              );
+            }),
+          ),
         );
       }),
     );
+  }
+
+  /// TV: Up from the first episode goes back to the selected season chip.
+  KeyEventResult _upToSeasons(FocusNode node, KeyEvent event) {
+    if (!TvDevice.isTv ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowUp ||
+        FocusManager.instance.primaryFocus != _firstEpisodeNode) {
+      return KeyEventResult.ignored;
+    }
+    return _focusSelectedSeason()
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
+
+  /// TV: Down from the Favourite / My List row goes to the selected season
+  /// chip (when there are several seasons), else normal traversal.
+  KeyEventResult _downToSeasons(FocusNode node, KeyEvent event) {
+    if (!TvDevice.isTv ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowDown ||
+        controller.currentType.value != ServerType.series) {
+      return KeyEventResult.ignored;
+    }
+    return _focusSelectedSeason()
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
+
+  /// Moves focus to the selected season chip; false when there's only one
+  /// season (no chips) so normal traversal applies.
+  bool _focusSelectedSeason() {
+    final keys = controller.sortedSeasonKeys(
+      controller.seriesCtrl.singleSeries.value?.data?.episodes
+          ?.cast<String, List<dynamic>>(),
+    );
+    if (keys.length <= 1) return false;
+    final target =
+        _seasonFocusNodes[controller.selectedSeason.value ?? keys.first];
+    if (target == null || target.context == null) return false;
+    target.requestFocus();
+    Scrollable.ensureVisible(
+      target.context!,
+      alignment: 0.3,
+      duration: const Duration(milliseconds: 200),
+    );
+    return true;
   }
 
   void _showSettingsDialog(BuildContext context) {

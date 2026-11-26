@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -178,7 +179,9 @@ class _WatchLaterScreenState extends State<WatchLaterScreen> {
       backgroundColor: context.palette.background,
       appBar: AppBar(
         elevation: 0,
-        leading: const BackButton(),
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : const BackButton(),
         title: Text(
           'Watch Later',
           style: TextStyle(
@@ -433,6 +436,9 @@ class _ScopeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return TvFocusWrapper(
       onTap: onTap,
+      // TV: start on the selected filter (the screen opened with nothing
+      // focused).
+      autofocus: TvDevice.isTv && selected,
       borderRadius: 20,
       focusColor: selected ? Colors.white : AppColors.red,
       child: Container(

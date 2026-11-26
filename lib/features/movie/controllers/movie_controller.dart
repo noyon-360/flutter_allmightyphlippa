@@ -122,11 +122,16 @@ class MovieController extends GetxController {
     }
   }
 
+  /// Details have their own flag, so the Movies grid behind the details
+  /// page keeps its posters (and the remote's place) instead of showing a
+  /// spinner.
+  final isDetailLoading = false.obs;
+
   Future<void> getMovieDetails({required int streamId}) async {
-    isLoading.value = true;
+    isDetailLoading.value = true;
     final result = await _movieRepo.getMovieDetails(streamId: streamId);
 
-    isLoading.value = false;
+    isDetailLoading.value = false;
 
     result.fold(
       (fail) {

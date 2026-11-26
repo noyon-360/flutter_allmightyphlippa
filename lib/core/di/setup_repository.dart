@@ -1,4 +1,6 @@
 import 'package:flutter_almightyflippa/features/auth/repo/auth_repo_impl.dart';
+import '../../features/viewer_profiles/repositories/viewer_profile_repo.dart';
+import '../../features/viewer_profiles/repositories/viewer_profile_repo_impl.dart';
 import 'package:flutter_almightyflippa/features/playlist/repositories/playlist_repo.dart';
 import 'package:flutter_almightyflippa/features/playlist/repositories/playlist_repo_impl.dart';
 import 'package:flutter_almightyflippa/features/profile/repo/profile_repo.dart';
@@ -38,6 +40,11 @@ Future<void> setupRepository() async {
   );
 
   Get.getOrPutLazy<PlaylistRepo>(() => PlaylistRepoImpl(), fenix: true);
+
+  Get.getOrPutLazy<ViewerProfileRepo>(
+    () => ViewerProfileRepoImpl(apiClient: Get.find()),
+    fenix: true,
+  );
 
   Get.getOrPutLazy<MovieRepo>(
     () => MovieRepoImpl(apiClient: Get.find()),

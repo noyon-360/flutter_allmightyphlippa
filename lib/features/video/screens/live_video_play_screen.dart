@@ -62,7 +62,14 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
   final CastService _castService = Get.find<CastService>();
   final ScrollController _epgScrollController = ScrollController();
   bool _showBackToTop = false;
-  bool _isFullScreen = false;
+
+  /// TV opens live channels full screen: the embedded player with the
+  /// strip under it read as "a small box" (client, Android TV V1), and Back
+  /// closes the player instead of shrinking it.
+  bool _isFullScreen = TvDevice.isTv;
+
+  /// TV aspect ratio (Fit / Zoom / Stretch); kept while surfing channels.
+  static BoxFit _tvFit = BoxFit.contain;
 
   late final PiPService _pipService;
   PiPStatus _pipStatus = PiPStatus.disabled;
@@ -100,9 +107,7 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
     );
     // After the first frame: it updates the shared channel list, which
     // can't change while this screen is still building.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _loadChannelCategory(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadChannelCategory());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.initializeLiveVideo(
         streamId: widget.streamId,
@@ -258,7 +263,7 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
     // otherwise backing out mid-fullscreen leaves the whole app stuck in a
     // locked landscape orientation with the system bars still hidden.
     return PopScope(
-      canPop: !_isFullScreen,
+      canPop: !_isFullScreen || TvDevice.isTv,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && _isFullScreen) _exitFullScreen();
       },
@@ -408,6 +413,7 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
               controller: controller.videoController,
               controls: NoVideoControls,
               fill: Colors.black,
+              fit: TvDevice.isTv ? _tvFit : BoxFit.contain,
             ),
             LiveVideoControls(
               streamId: widget.streamId,
@@ -434,6 +440,12 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
                   : null,
               onNextChannel: () => _switchChannelBy(1),
               onPreviousChannel: () => _switchChannelBy(-1),
+              channelLogo: widget.channelLogo,
+              channelNumber: _channelNumber,
+              fit: TvDevice.isTv ? _tvFit : null,
+              onFitChanged: TvDevice.isTv
+                  ? (fit) => setState(() => _tvFit = fit)
+                  : null,
             ),
             Obx(() {
               if (PremiumService.to.isPremium.value) {
@@ -558,7 +570,8 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
       fit: StackFit.expand,
       children: [
         child,
-        Positioned(top: 0, left: 0, child: BackButton()),
+        if (!TvDevice.isTv)
+          const Positioned(top: 0, left: 0, child: BackButton()),
       ],
     );
   }
@@ -608,6 +621,13 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
       // within this screen never happened.
       preventDuplicates: false,
     );
+  }
+
+  int? get _channelNumber {
+    if (!Get.isRegistered<LiveTvController>()) return null;
+    return Get.find<LiveTvController>().liveTvList
+        .firstWhereOrNull((c) => c.streamId == widget.streamId)
+        ?.num;
   }
 
   /// Channel up/down from the remote: the next/previous channel in the
@@ -939,7 +959,9 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
                                   SizedBox(height: 16),
                                   Text(
                                     "Searching for devices...",
-                                    style: TextStyle(color: AppColors.primaryGray),
+                                    style: TextStyle(
+                                      color: AppColors.primaryGray,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -998,7 +1020,8 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             itemCount: _castService.availableDevices.length,
                             itemBuilder: (context, index) {
-                              final device = _castService.availableDevices[index];
+                              final device =
+                                  _castService.availableDevices[index];
                               return TvFocusWrapper(
                                 onTap: () async {
                                   final url = controller.currentPlayUrl;
@@ -1050,7 +1073,9 @@ class _LiveVideoPlayScreenState extends State<LiveVideoPlayScreen>
                                       ),
                                       Obx(() {
                                         if (_castService.isConnecting.value &&
-                                            _castService.connectedDevice.value ==
+                                            _castService
+                                                    .connectedDevice
+                                                    .value ==
                                                 device) {
                                           return const SizedBox(
                                             width: 18,

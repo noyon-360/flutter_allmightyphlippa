@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/common/widgets/tv_focus_wrapper.dart';
 import '../../../core/services/premium_service.dart';
+import '../../../core/utils/tv_device.dart';
 import '../../epg/controllers/epg_controller.dart';
 import '../../epg/screens/category_epg_screen.dart';
 import '../../epg/models/epg_program_model.dart';
@@ -138,13 +139,20 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                     ),
                     Text(
                       'Upcoming Programs',
-                      style: TextStyle(color: context.palette.textPrimary.withValues(alpha: 0.54), fontSize: 12),
+                      style: TextStyle(
+                        color: context.palette.textPrimary.withValues(
+                          alpha: 0.54,
+                        ),
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 8),
-              Divider(color: context.palette.textPrimary.withValues(alpha: 0.12)),
+              Divider(
+                color: context.palette.textPrimary.withValues(alpha: 0.12),
+              ),
               Expanded(
                 child: Obx(() {
                   if (epgCtrl.isLoadingEpg.value) {
@@ -156,7 +164,11 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                     return Center(
                       child: Text(
                         'No EPG data available for this channel.',
-                        style: TextStyle(color: context.palette.textPrimary.withValues(alpha: 0.54)),
+                        style: TextStyle(
+                          color: context.palette.textPrimary.withValues(
+                            alpha: 0.54,
+                          ),
+                        ),
                       ),
                     );
                   }
@@ -164,8 +176,12 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                     controller: scrollCtrl,
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     itemCount: epgCtrl.programs.length,
-                    separatorBuilder: (_, i) =>
-                        Divider(color: context.palette.textPrimary.withValues(alpha: 0.12), height: 1),
+                    separatorBuilder: (_, i) => Divider(
+                      color: context.palette.textPrimary.withValues(
+                        alpha: 0.12,
+                      ),
+                      height: 1,
+                    ),
                     itemBuilder: (_, index) {
                       final program = epgCtrl.programs[index];
                       return _EpgProgramTile(
@@ -275,7 +291,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                                     ),
                               ),
                               Gap(h: 10),
-                              if (genreCtrl.genres.length > 8)
+                              // TV: last chip instead (Down from Search
+                              // landed on this small link).
+                              if (genreCtrl.genres.length > 8 && !TvDevice.isTv)
                                 TvFocusWrapper(
                                   onTap: () =>
                                       _showAllCategories(context, genreCtrl),
@@ -312,8 +330,23 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                                   (genreCtrl.genres.length > 8
                                       ? 8
                                       : genreCtrl.genres.length) +
-                                  1,
+                                  1 +
+                                  (_tvGuideChip ? 1 : 0) +
+                                  (_tvMoreChip(genreCtrl) ? 1 : 0),
                               itemBuilder: (context, index) {
+                                if (_tvMoreChip(genreCtrl) &&
+                                    index == 9 + (_tvGuideChip ? 1 : 0)) {
+                                  return _moreChip(context, genreCtrl);
+                                }
+                                // TV: the guide is the first chip. In the
+                                // header it couldn't be reached with the
+                                // remote (Up from the grid went to the chips).
+                                if (_tvGuideChip) {
+                                  if (index == 0) {
+                                    return _guideChip(context, genreCtrl);
+                                  }
+                                  index -= 1;
+                                }
                                 final isAll = index == 0;
                                 final genre = isAll
                                     ? null
@@ -425,7 +458,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                                   ),
                                 ),
                                 // Premium: the whole category as a full TV guide.
-                                if (PremiumService.to.isPremium.value)
+                                // (TV: it's the first chip instead.)
+                                if (PremiumService.to.isPremium.value &&
+                                    !TvDevice.isTv)
                                   TextButton.icon(
                                     onPressed: () => Get.to(
                                       () => CategoryEpgScreen(title: title),
@@ -502,7 +537,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                               color: context.palette.surface,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: context.palette.textPrimary.withOpacity(0.05),
+                                color: context.palette.textPrimary.withOpacity(
+                                  0.05,
+                                ),
                               ),
                             ),
                             clipBehavior: Clip.antiAlias,
@@ -520,7 +557,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                                                 (context, error, stackTrace) {
                                                   return Icon(
                                                     Icons.tv,
-                                                    color: context.palette.textPrimary,
+                                                    color: context
+                                                        .palette
+                                                        .textPrimary,
                                                     size: 40,
                                                   );
                                                 },
@@ -564,12 +603,16 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                                   ),
                                 ),
 
-                                // EPG bell — premium only
+                                // EPG bell — premium only. Not on TV: a remote
+                                // can't reach it separately from the card
+                                // (client: "the bell does nothing"); TV
+                                // reminders are set from the guide.
                                 Positioned(
                                   top: 4,
                                   right: 4,
                                   child: Obx(() {
-                                    if (!PremiumService.to.isPremium.value) {
+                                    if (!PremiumService.to.isPremium.value ||
+                                        TvDevice.isTv) {
                                       return const SizedBox.shrink();
                                     }
                                     return GestureDetector(
@@ -643,7 +686,10 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                 ? "Couldn't load channels.\n$error"
                 : 'No channels available',
             textAlign: TextAlign.center,
-            style: TextStyle(color: context.palette.textSecondary, fontSize: 14),
+            style: TextStyle(
+              color: context.palette.textSecondary,
+              fontSize: 14,
+            ),
           ),
           if (error != null) ...[
             const SizedBox(height: 16),
@@ -657,6 +703,81 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  bool _tvMoreChip(GenreController genreCtrl) =>
+      TvDevice.isTv && genreCtrl.genres.length > 8;
+
+  Widget _moreChip(BuildContext context, GenreController genreCtrl) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: TvFocusWrapper(
+        onTap: () => _showAllCategories(context, genreCtrl),
+        borderRadius: 25,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: context.palette.surface,
+            borderRadius: BorderRadius.circular(25),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'All categories…',
+            style: TextStyle(color: context.palette.textPrimary, fontSize: 14),
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool get _tvGuideChip => TvDevice.isTv && PremiumService.to.isPremium.value;
+
+  Widget _guideChip(BuildContext context, GenreController genreCtrl) {
+    String title = 'All Channels';
+    if (liveTvCtrl.selectedCategoryId.value.isNotEmpty) {
+      title =
+          genreCtrl.genres
+              .firstWhereOrNull(
+                (g) => g.categoryId == liveTvCtrl.selectedCategoryId.value,
+              )
+              ?.categoryName ??
+          'Channels';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: TvFocusWrapper(
+        onTap: () => Get.to(() => CategoryEpgScreen(title: title)),
+        borderRadius: 25,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: context.palette.surface,
+            borderRadius: BorderRadius.circular(25),
+            border: Border.all(color: AppColors.red),
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.view_timeline_outlined,
+                color: AppColors.red,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'TV Guide',
+                style: TextStyle(
+                  color: context.palette.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -739,7 +860,9 @@ class _EpgProgramTile extends StatelessWidget {
               child: Text(
                 timeStr,
                 style: TextStyle(
-                  color: isNow ? AppColors.red : context.palette.textPrimary.withValues(alpha: 0.54),
+                  color: isNow
+                      ? AppColors.red
+                      : context.palette.textPrimary.withValues(alpha: 0.54),
                   fontSize: 12,
                   fontWeight: isNow ? FontWeight.bold : FontWeight.normal,
                 ),
@@ -764,7 +887,9 @@ class _EpgProgramTile extends StatelessWidget {
                   Text(
                     program.title,
                     style: TextStyle(
-                      color: isNow ? context.palette.textPrimary : context.palette.textPrimary.withValues(alpha: 0.70),
+                      color: isNow
+                          ? context.palette.textPrimary
+                          : context.palette.textPrimary.withValues(alpha: 0.70),
                       fontWeight: isNow ? FontWeight.bold : FontWeight.normal,
                       fontSize: 14,
                     ),
@@ -796,7 +921,9 @@ class _EpgProgramTile extends StatelessWidget {
                       hasReminder
                           ? Icons.notifications_active
                           : Icons.notifications_none,
-                      color: hasReminder ? AppColors.red : context.palette.textPrimary.withValues(alpha: 0.38),
+                      color: hasReminder
+                          ? AppColors.red
+                          : context.palette.textPrimary.withValues(alpha: 0.38),
                       size: 20,
                     ),
                   ),

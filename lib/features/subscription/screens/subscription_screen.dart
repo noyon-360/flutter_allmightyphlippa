@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -26,7 +27,9 @@ class SubscriptionScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: context.palette.background,
         elevation: 0,
-        leading: IconButton(
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : IconButton(
           icon: Icon(Icons.adaptive.arrow_back, color: context.palette.textPrimary),
           onPressed: () => Get.back(),
         ),
@@ -288,6 +291,9 @@ class SubscriptionScreen extends StatelessWidget {
           style: TextStyle(color: context.palette.textPrimary),
         ),
         TextButton(
+          // TV: nothing else on the page is focusable-first without plans,
+          // so the first key press used to land on the history icon.
+          autofocus: TvDevice.isTv,
           onPressed: controller.retryFetchOfferings,
           child: const Text(
             'Try Again',

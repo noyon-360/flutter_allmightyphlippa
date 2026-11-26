@@ -3,14 +3,18 @@ import 'package:flutx_core/flutx_core.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '/core/common/widgets/app_logo.dart';
 import '/core/common/widgets/button_widgets.dart';
 import '/core/config/app_palette.dart';
 import '/core/constants/app_colors.dart';
+import '/core/constants/assest_const.dart' hide Icons;
 import '/features/auth/controller/tv_qr_login_controller.dart';
 import '/features/auth/models/tv_login_models.dart';
 
-/// Left half of the TV login screen: QR code + short code that a signed-in
-/// phone approves, so nobody has to type a password with the remote.
+/// The whole TV sign-in screen: steps + short code on the left, QR code on
+/// the right (like YouTube's TV sign-in). A signed-in phone approves the
+/// code, so there is no email / password form on TV: typing with a remote
+/// is painful and new accounts are made in the phone app anyway.
 class TvQrLoginPanel extends StatefulWidget {
   const TvQrLoginPanel({super.key});
 
@@ -26,8 +30,8 @@ class _TvQrLoginPanelState extends State<TvQrLoginPanel> {
   void initState() {
     super.initState();
     _ctrl = Get.put(TvQrLoginController());
-    // Start D-pad focus here, not on the email field: focusing a text field
-    // pops the on-screen keyboard over the QR code.
+    // The button is the only focusable thing on screen; without focus the
+    // remote's OK does nothing.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _newCodeFocus.requestFocus();
     });
@@ -42,108 +46,178 @@ class _TvQrLoginPanelState extends State<TvQrLoginPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Sign in with your phone',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: palette.textPrimary,
-            fontSize: 24,
-            fontWeight: FontWeight.w600,
-          ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: Row(
+          children: [
+            Expanded(flex: 6, child: _buildSteps()),
+            const SizedBox(width: 40),
+            Obx(_buildQrCard),
+          ],
         ),
-        Gap.h12,
-        Text(
-          'On your phone, open LABBY and go to\nProfile → Sign in on a TV. Scan this code or type it in.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: palette.textSecondary, fontSize: 15),
-        ),
-        Gap.h24,
-        Obx(() {
-          final denied = _ctrl.deniedNotice.value;
-          return denied
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    'The request was declined on the phone. Here is a new code.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.red),
-                  ),
-                )
-              : const SizedBox.shrink();
-        }),
-        // A minimum, not a fixed height: the TV's system font scale (1.2x on
-        // some boxes) makes the code text taller. The minimum keeps the
-        // button from jumping when the spinner swaps for the QR code.
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 300),
-          child: Center(child: Obx(_buildBody)),
-        ),
-        Gap.h24,
-        SecondaryButton(
-          text: 'Get a new code',
-          width: 220,
-          focusNode: _newCodeFocus,
-          onSimplePressed: () {
-            _ctrl.deniedNotice.value = false;
-            _ctrl.requestCode();
-          },
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildSteps() {
     final palette = context.palette;
+    final stepStyle = TextStyle(
+      color: palette.textSecondary,
+      fontSize: 15,
+      height: 1.4,
+    );
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AppLogo(
+                height: 40,
+                width: 40,
+                borderRadius: 8,
+                images: AssetsConstants.images.logo,
+                fit: BoxFit.contain,
+              ),
+              Gap.w12,
+              Text(
+                'LABBY TV',
+                style: TextStyle(
+                  color: palette.textPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          Gap.h24,
+          Text(
+            'Sign in with your phone',
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+            ),
+          ),
+          Gap.h16,
+          Text(
+            '1. Open the LABBY app on your phone and sign in '
+            '(new here? Create a free account in the app).',
+            style: stepStyle,
+          ),
+          Gap.h4,
+          Text('2. Go to Profile → Sign in on a TV.', style: stepStyle),
+          Gap.h4,
+          Text('3. Scan the QR code or enter this code:', style: stepStyle),
+          Gap.h12,
+          Obx(_buildCodeArea),
+          Gap.h20,
+          Obx(
+            () => SecondaryButton(
+              text: _ctrl.state.value == TvQrLoginState.error
+                  ? 'Try again'
+                  : 'Get a new code',
+              width: 220,
+              height: 44,
+              focusNode: _newCodeFocus,
+              onSimplePressed: () {
+                _ctrl.deniedNotice.value = false;
+                _ctrl.requestCode();
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Code + status under the steps. A fixed height keeps the button from
+  /// jumping while the state changes.
+  Widget _buildCodeArea() {
+    final palette = context.palette;
+    final Widget child;
     switch (_ctrl.state.value) {
       case TvQrLoginState.loading:
+        child = Text(
+          'Getting a code…',
+          style: TextStyle(color: palette.textSecondary, fontSize: 15),
+        );
       case TvQrLoginState.signingIn:
-        return CircularProgressIndicator(color: palette.textPrimary);
+        child = Text(
+          'Signing you in…',
+          style: TextStyle(color: palette.textPrimary, fontSize: 18),
+        );
       case TvQrLoginState.error:
-        return Text(
+        child = Text(
           _ctrl.errorMessage.value,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: palette.textSecondary, fontSize: 16),
+          style: TextStyle(color: AppColors.red, fontSize: 15),
         );
       case TvQrLoginState.showingCode:
-        final code = _ctrl.code.value!.userCode;
-        return Column(
+        child = Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Always black on white, whatever the theme: scanners need the
-            // contrast and a quiet zone around the code.
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.primaryWhite,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: QrImageView(
-                data: TvLoginCodeFormat.qrPayload(code),
-                size: 200,
-                backgroundColor: AppColors.primaryWhite,
-              ),
-            ),
-            Gap.h16,
             Text(
-              TvLoginCodeFormat.display(code),
+              TvLoginCodeFormat.display(_ctrl.code.value!.userCode),
               style: TextStyle(
                 color: palette.textPrimary,
-                fontSize: 34,
+                fontSize: 36,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 4,
               ),
             ),
-            Gap.h8,
+            Gap.h4,
             Text(
-              'Waiting for your phone…',
-              style: TextStyle(color: palette.textSecondary, fontSize: 14),
+              _ctrl.deniedNotice.value
+                  ? 'The request was declined on the phone. Here is a new code.'
+                  : 'Waiting for your phone…',
+              style: TextStyle(
+                color: _ctrl.deniedNotice.value
+                    ? AppColors.red
+                    : palette.textSecondary,
+                fontSize: 14,
+              ),
             ),
           ],
         );
     }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 72),
+      child: Align(alignment: Alignment.centerLeft, child: child),
+    );
+  }
+
+  Widget _buildQrCard() {
+    final state = _ctrl.state.value;
+    final code = _ctrl.code.value;
+    const size = 240.0;
+
+    // Always black on white, whatever the theme: scanners need the contrast
+    // and a quiet zone around the code.
+    return Container(
+      width: size + 32,
+      height: size + 32,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primaryWhite,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: state == TvQrLoginState.showingCode && code != null
+          ? QrImageView(
+              data: TvLoginCodeFormat.qrPayload(code.userCode),
+              size: size,
+              padding: EdgeInsets.zero,
+              backgroundColor: AppColors.primaryWhite,
+            )
+          : Center(
+              child: state == TvQrLoginState.error
+                  ? const Icon(Icons.qr_code_2, size: 96, color: Colors.black26)
+                  : const CircularProgressIndicator(color: Colors.black54),
+            ),
+    );
   }
 }

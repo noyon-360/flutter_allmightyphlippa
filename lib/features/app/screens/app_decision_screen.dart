@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '/core/services/viewer_profile_service.dart';
 import 'package:flutter_almightyflippa/features/playlist/screens/playlist_list_screen.dart';
 import '/core/common/widgets/app_logo.dart';
 import '/core/constants/assest_const.dart';
 import '/features/auth/screens/welcome_screen.dart';
 import 'package:get/get.dart';
-import '../../bottom_nav/screens/bottom_nav_screen.dart';
 import '../../playlist/models/playlist_data.dart';
 
 import '/core/constants/key_constants.dart';
@@ -44,10 +44,9 @@ class _AppDecisionScreenState extends State<AppDecisionScreen> {
               .getPlaylistData();
 
           if (playlistData.isNotEmpty) {
-            Get.offAll(
-              () => const BottomNavScreen(),
-              transition: Transition.fadeIn,
-            );
+            // Opening the app: "Who's Watching" when there are several
+            // profiles (last one highlighted), straight in otherwise.
+            await ViewerProfileService.to.openMainApp(askWhenSeveral: true);
           } else {
             Get.offAll(
               () => const PlaylistListScreen(),

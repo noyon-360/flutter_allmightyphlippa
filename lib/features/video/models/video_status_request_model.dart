@@ -11,6 +11,11 @@ class UpdateVideoStatusRequest extends Equatable {
   final bool? isLoved; // null = don't change, true/false = set explicitly
   final String? thumbnail;
 
+  /// Category of the title / channel, for category badges. Left out when
+  /// unknown, so the backend keeps what it already has.
+  final String? categoryId;
+  final String? categoryName;
+
   const UpdateVideoStatusRequest({
     required this.title,
     required this.videoId,
@@ -21,6 +26,8 @@ class UpdateVideoStatusRequest extends Equatable {
     this.episodeNumber,
     this.isLoved,
     this.thumbnail,
+    this.categoryId,
+    this.categoryName,
   });
 
   // For JSON serialization (most popular packages: json_serializable, freezed)
@@ -51,6 +58,12 @@ class UpdateVideoStatusRequest extends Equatable {
     if (thumbnail != null) {
       map['thumbnail'] = thumbnail;
     }
+    if (categoryId != null && categoryId!.isNotEmpty) {
+      map['categoryId'] = categoryId;
+    }
+    if (categoryName != null && categoryName!.isNotEmpty) {
+      map['categoryName'] = categoryName;
+    }
 
     return map;
   }
@@ -66,6 +79,8 @@ class UpdateVideoStatusRequest extends Equatable {
     episodeNumber,
     isLoved,
     thumbnail,
+    categoryId,
+    categoryName,
   ];
 
   @override

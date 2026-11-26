@@ -1,9 +1,9 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_almightyflippa/core/common/widgets/tv_focus_wrapper.dart';
 import 'package:get/get.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../playlist/models/server_request_model.dart';
-import '../../video/screens/video_play_screen.dart';
+import '../../history/utils/open_watch_history_item.dart';
 import '../controllers/favourite_controller.dart';
 import 'package:flutter_almightyflippa/core/config/app_palette.dart';
 
@@ -43,7 +43,9 @@ class _FavouriteScreenState extends State<FavouriteScreen> {
       backgroundColor: context.palette.background,
       appBar: AppBar(
         elevation: 0,
-        leading: BackButton(),
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : BackButton(),
         title: Text(
           'Favourites',
           style: TextStyle(
@@ -91,18 +93,11 @@ class _FavouriteScreenState extends State<FavouriteScreen> {
                 itemCount: controller.favourites.length,
                 itemBuilder: (context, index) {
                   final item = controller.favourites[index];
-                  return TvFocusWrapper(
-                    onTap: () {
-                      Get.to(
-                        () => VideoPlayScreen(
-                          streamId: int.tryParse(item.videoId) ?? 0,
-                        type: item.videoType == 'movie'
-                              ? ServerType.movies
-                              : ServerType.series,
-                          autoPlay: item.videoType == 'movie' ? true : false,
-                        ),
-                      );
-                    },
+                  final card = TvFocusWrapper(
+                    // Same opener as History: live channels open the live
+                    // player. Before, anything not a movie opened as a series,
+                    // so a favourite channel couldn't be played.
+                    onTap: () => openWatchHistoryItem(item),
                     child: Stack(
                       children: [
                         // Thumbnail
@@ -161,6 +156,9 @@ class _FavouriteScreenState extends State<FavouriteScreen> {
                                   ],
                                 ),
                               ),
+                              // TV: the remove button sits beside the card
+                              // (below); inside it a remote can't reach it.
+                              if (!TvDevice.isTv)
                               IconButton(
                                 icon: const Icon(
                                   Icons.delete_outline,
@@ -177,6 +175,26 @@ class _FavouriteScreenState extends State<FavouriteScreen> {
                         ),
                       ],
                     ),
+                  );
+                  if (!TvDevice.isTv) return card;
+                  return Row(
+                    children: [
+                      Expanded(child: card),
+                      const SizedBox(width: 6),
+                      TvFocusWrapper(
+                        onTap: () => controller.removeFavourite(item),
+                        borderRadius: 20,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.delete_outline,
+                            color: Colors.white,
+                            size: 22,
+                            semanticLabel: 'Remove from favourites',
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),

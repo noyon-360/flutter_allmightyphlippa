@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import '../../../core/common/widgets/tv_key_scroll.dart';
 import 'package:flutx_core/flutx_core.dart';
@@ -14,7 +15,9 @@ class AboutAppScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: context.palette.background,
         elevation: 0,
-        leading: BackButton(color: context.palette.textPrimary),
+        // TV: the remote's Back does this (client: no on-screen back).
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv ? null : BackButton(color: context.palette.textPrimary),
         title: Text(
           'About App',
           style: TextStyle(

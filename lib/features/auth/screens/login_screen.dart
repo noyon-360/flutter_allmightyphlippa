@@ -23,9 +23,13 @@ class LoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loginCtrl = Get.put(LoginController());
+    // TV: sign in only with a phone (QR or code), like YouTube. Typing an
+    // email and password with a remote is painful.
+    if (TvDevice.isTv) {
+      return const AppScaffold(body: TvQrLoginPanel());
+    }
 
-    final isTv = TvDevice.isTv;
+    final loginCtrl = Get.put(LoginController());
 
     final form = Align(
       alignment: Alignment.topCenter,
@@ -40,31 +44,18 @@ class LoginScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Gap(h: isTv ? 24 : 60),
-                      if (!isTv)
-                        Center(
-                          child: AppLogo(
-                            height: 134,
-                            width: 134,
-                            borderRadius: 22.69,
-                            images: AssetsConstants.images.logo,
-                            fit: BoxFit.contain,
-                          ),
+                      const Gap(h: 60),
+                      Center(
+                        child: AppLogo(
+                          height: 134,
+                          width: 134,
+                          borderRadius: 22.69,
+                          images: AssetsConstants.images.logo,
+                          fit: BoxFit.contain,
                         ),
-                      if (!isTv) Gap.h40,
-                      // TV shows the intro once above both columns instead.
-                      if (isTv)
-                        Text(
-                          "Sign in with email",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: context.palette.textPrimary,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        )
-                      else
-                        const LoginWelcomeIntro(),
+                      ),
+                      Gap.h40,
+                      const LoginWelcomeIntro(),
 
                       Gap.h12,
 
@@ -82,7 +73,7 @@ class LoginScreen extends StatelessWidget {
                       Gap.h12,
 
                       TextFormField(
-                        autofocus: !isTv,
+                        autofocus: true,
                         controller: loginCtrl.emailController,
                         focusNode: loginCtrl.emailFocus,
                         keyboardType: TextInputType.emailAddress,
@@ -208,68 +199,6 @@ class LoginScreen extends StatelessWidget {
       ),
     );
 
-    if (!isTv) return AppScaffold(body: form);
-
-    // TV: typing a password with the remote is painful, so the QR sign-in
-    // sits next to the form and gets focus first.
-    return AppScaffold(
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(48, 24, 48, 0),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: const LoginWelcomeIntro(compact: true),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: TvQrLoginPanel(),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 60,
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: VerticalDivider(
-                          color: context.palette.textSecondary,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          'OR',
-                          style: TextStyle(
-                            color: context.palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: VerticalDivider(
-                          color: context.palette.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(child: form),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    return AppScaffold(body: form);
   }
 }

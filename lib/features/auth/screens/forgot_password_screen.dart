@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutx_core/flutx_core.dart';
 import 'package:get/get.dart';
@@ -28,13 +29,16 @@ class ForgotPasswordScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.adaptive.arrow_back,
-            color: context.palette.textPrimary,
-          ),
-          onPressed: () => Get.back(),
-        ),
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv
+            ? null
+            : IconButton(
+                icon: Icon(
+                  Icons.adaptive.arrow_back,
+                  color: context.palette.textPrimary,
+                ),
+                onPressed: () => Get.back(),
+              ),
       ),
       body: Align(
         alignment: Alignment.topCenter,

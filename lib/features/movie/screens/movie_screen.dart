@@ -2,6 +2,10 @@ import 'package:flutter_almightyflippa/core/services/parental_lock_service.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_almightyflippa/core/constants/app_colors.dart';
 import 'package:flutter_almightyflippa/core/common/widgets/tv_focus_wrapper.dart';
+import 'package:flutter_almightyflippa/core/common/widgets/tv_poster_card.dart';
+import 'package:flutter_almightyflippa/core/common/widgets/browse_layout_toggle.dart';
+import 'package:flutter_almightyflippa/core/services/browse_layout_service.dart';
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:get/get.dart';
 
 import 'package:flutter_almightyflippa/features/search/widgets/search_section_widget.dart';
@@ -116,7 +120,10 @@ class _MovieScreenState extends State<MovieScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                             ),
-                            if (genreCtrl.genres.length > 8)
+                            // TV: "See All" sits at the end of the chips
+                            // instead, so Down from Search lands on the
+                            // chips rather than this far-right link.
+                            if (genreCtrl.genres.length > 8 && !TvDevice.isTv)
                               TvFocusWrapper(
                                 onTap: () => _showAllCategories(context),
                                 child: const Text(
@@ -145,8 +152,16 @@ class _MovieScreenState extends State<MovieScreen> {
                               (genreCtrl.genres.length > 8
                                   ? 8
                                   : genreCtrl.genres.length) +
-                              1,
+                              1 +
+                              (_tvMoreChip ? 1 : 0),
                           itemBuilder: (context, index) {
+                            if (_tvMoreChip &&
+                                index ==
+                                    (genreCtrl.genres.length > 8
+                                        ? 9
+                                        : genreCtrl.genres.length + 1)) {
+                              return _moreCategoriesChip(context);
+                            }
                             final isAll = index == 0;
                             final genre = isAll
                                 ? null
@@ -232,13 +247,20 @@ class _MovieScreenState extends State<MovieScreen> {
                             title = genre?.categoryName ?? 'Movies';
                           }
 
-                          return Text(
+                          final heading = Text(
                             title,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(
                                   color: context.palette.textPrimary,
                                   fontWeight: FontWeight.bold,
                                 ),
+                          );
+                          if (!TvDevice.isTv) return heading;
+                          return Row(
+                            children: [
+                              Expanded(child: heading),
+                              const BrowseLayoutToggle(),
+                            ],
                           );
                         }),
                       ),
@@ -250,6 +272,8 @@ class _MovieScreenState extends State<MovieScreen> {
                         hasScrollBody: false,
                         child: _buildMoviesEmptyOrError(),
                       )
+                    else if (TvDevice.isTv && BrowseLayoutService.to.grid.value)
+                      _buildTvGrid()
                     else
                       SliverList(
                         delegate: SliverChildBuilderDelegate((context, index) {
@@ -313,7 +337,8 @@ class _MovieScreenState extends State<MovieScreen> {
                                         Text(
                                           'Movie${movie.rating.isNotEmpty && movie.rating != '0' ? ' | ⭐ ${movie.rating}' : ''}',
                                           style: TextStyle(
-                                            color: context.palette.textSecondary,
+                                            color:
+                                                context.palette.textSecondary,
                                             fontSize: 12,
                                           ),
                                           maxLines: 1,
@@ -372,6 +397,66 @@ class _MovieScreenState extends State<MovieScreen> {
     });
   }
 
+  bool get _tvMoreChip => TvDevice.isTv && genreCtrl.genres.length > 8;
+
+  Widget _moreCategoriesChip(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: TvFocusWrapper(
+        onTap: () => _showAllCategories(context),
+        borderRadius: 25,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: context.palette.surface,
+            borderRadius: BorderRadius.circular(25),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'All categories…',
+            style: TextStyle(color: context.palette.textPrimary, fontSize: 14),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// TV poster grid (client: grid browsing, category on each title).
+  Widget _buildTvGrid() {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 150,
+          childAspectRatio: 0.56,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 8,
+        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final movie = movieCtrl.movies[index];
+          final category = genreCtrl.genres
+              .firstWhereOrNull((g) => g.categoryId == movie.categoryId)
+              ?.categoryName;
+          final rating = movie.rating.isNotEmpty && movie.rating != '0'
+              ? '★ ${movie.rating}'
+              : null;
+          return TvPosterCard(
+            title: movie.name,
+            imageUrl: movie.streamIcon,
+            subtitle: category ?? 'Movie',
+            rating: rating,
+            onTap: () => Get.to(
+              () => VideoPlayScreen(
+                streamId: movie.streamId,
+                type: ServerType.movies,
+              ),
+            ),
+          );
+        }, childCount: movieCtrl.movies.length),
+      ),
+    );
+  }
+
   Widget _buildMoviesEmptyOrError() {
     final error = movieCtrl.errorMessage.value;
     return Padding(
@@ -390,7 +475,10 @@ class _MovieScreenState extends State<MovieScreen> {
                 ? "Couldn't load movies.\n$error"
                 : 'No movies available',
             textAlign: TextAlign.center,
-            style: TextStyle(color: context.palette.textSecondary, fontSize: 14),
+            style: TextStyle(
+              color: context.palette.textSecondary,
+              fontSize: 14,
+            ),
           ),
           if (error != null) ...[
             const SizedBox(height: 16),

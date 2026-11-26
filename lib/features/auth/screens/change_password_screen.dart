@@ -1,3 +1,4 @@
+import 'package:flutter_almightyflippa/core/utils/tv_device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutx_core/flutx_core.dart';
 import 'package:get/get.dart';
@@ -19,13 +20,16 @@ class ChangePasswordScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.adaptive.arrow_back,
-            color: context.palette.textPrimary,
-          ),
-          onPressed: () => Get.back(),
-        ),
+        automaticallyImplyLeading: !TvDevice.isTv,
+        leading: TvDevice.isTv
+            ? null
+            : IconButton(
+                icon: Icon(
+                  Icons.adaptive.arrow_back,
+                  color: context.palette.textPrimary,
+                ),
+                onPressed: () => Get.back(),
+              ),
         title: Text(
           "Change Password",
           style: TextStyle(color: context.palette.textPrimary),
@@ -67,14 +71,18 @@ class ChangePasswordScreen extends StatelessWidget {
                           style: TextStyle(color: context.palette.textPrimary),
                           decoration: context.primaryInputDecoration.copyWith(
                             hintText: "Old Password",
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                authCtrl.obscureOldPassword.value
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: context.palette.textSecondary,
+                            suffixIcon: ExcludeFocus(
+                              // TV: Up/Down moves field to field (the eye icons were in the way).
+                              excluding: TvDevice.isTv,
+                              child: IconButton(
+                                icon: Icon(
+                                  authCtrl.obscureOldPassword.value
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: context.palette.textSecondary,
+                                ),
+                                onPressed: authCtrl.toggleObscureOldPassword,
                               ),
-                              onPressed: authCtrl.toggleObscureOldPassword,
                             ),
                           ),
                           validator: (value) {
@@ -100,14 +108,18 @@ class ChangePasswordScreen extends StatelessWidget {
                           style: TextStyle(color: context.palette.textPrimary),
                           decoration: context.primaryInputDecoration.copyWith(
                             hintText: "New Password",
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                authCtrl.obscureNewPassword.value
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: context.palette.textSecondary,
+                            suffixIcon: ExcludeFocus(
+                              // TV: Up/Down moves field to field (the eye icons were in the way).
+                              excluding: TvDevice.isTv,
+                              child: IconButton(
+                                icon: Icon(
+                                  authCtrl.obscureNewPassword.value
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: context.palette.textSecondary,
+                                ),
+                                onPressed: authCtrl.toggleObscureNewPassword,
                               ),
-                              onPressed: authCtrl.toggleObscureNewPassword,
                             ),
                           ),
                           validator: (value) {
@@ -136,14 +148,19 @@ class ChangePasswordScreen extends StatelessWidget {
                           style: TextStyle(color: context.palette.textPrimary),
                           decoration: context.primaryInputDecoration.copyWith(
                             hintText: "Confirm New Password",
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                authCtrl.obscureConfirmPassword.value
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: context.palette.textSecondary,
+                            suffixIcon: ExcludeFocus(
+                              // TV: Up/Down moves field to field (the eye icons were in the way).
+                              excluding: TvDevice.isTv,
+                              child: IconButton(
+                                icon: Icon(
+                                  authCtrl.obscureConfirmPassword.value
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: context.palette.textSecondary,
+                                ),
+                                onPressed:
+                                    authCtrl.toggleObscureConfirmPassword,
                               ),
-                              onPressed: authCtrl.toggleObscureConfirmPassword,
                             ),
                           ),
                           validator: (value) {

@@ -22,6 +22,7 @@ class MainActivity: FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isTv" -> result.success(isTv())
+                    "isEmulator" -> result.success(isEmulator())
                     else -> result.notImplemented()
                 }
             }
@@ -36,6 +37,15 @@ class MainActivity: FlutterFragmentActivity() {
                 }
             }
     }
+
+    // Emulators have no real video decoder path worth tuning; the TV video
+    // settings (zero-copy MediaCodec) are for real boxes only.
+    private fun isEmulator(): Boolean =
+        Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.contains("emulator") ||
+            Build.MODEL.contains("sdk_g") ||
+            Build.HARDWARE.contains("ranchu") ||
+            Build.HARDWARE.contains("goldfish")
 
     // Android TV / Google TV: the UI mode is "television" and the device
     // declares leanback. Either one is enough.

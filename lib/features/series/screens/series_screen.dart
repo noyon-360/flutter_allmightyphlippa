@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_almightyflippa/features/search/widgets/search_section_widget.dart';
 import 'package:flutx_core/flutx_core.dart';
 import '../../../core/common/widgets/tv_focus_wrapper.dart';
+import '../../../core/common/widgets/tv_poster_card.dart';
+import '../../../core/common/widgets/browse_layout_toggle.dart';
+import '../../../core/services/browse_layout_service.dart';
+import '../../../core/utils/tv_device.dart';
 import '../../genre/controllers/genre_controller.dart';
 import '../../genre/screens/category_selection_screen.dart';
 import '../../playlist/models/server_request_model.dart';
@@ -150,7 +154,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                         fontWeight: FontWeight.bold,
                                       ),
                                 ),
-                                if (genreCtrl.genres.length > 8)
+                                // TV: "See All" is the last chip instead (see
+                                // the Movies page).
+                                if (genreCtrl.genres.length > 8 &&
+                                    !TvDevice.isTv)
                                   TvFocusWrapper(
                                     onTap: () =>
                                         _showAllCategories(context, genreCtrl),
@@ -189,8 +196,15 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                     (genreCtrl.genres.length > 8
                                         ? 8
                                         : genreCtrl.genres.length) +
-                                    1,
+                                    1 +
+                                    (_tvMoreChip(genreCtrl) ? 1 : 0),
                                 itemBuilder: (context, index) {
+                                  if (_tvMoreChip(genreCtrl) && index == 9) {
+                                    return _moreCategoriesChip(
+                                      context,
+                                      genreCtrl,
+                                    );
+                                  }
                                   final isAll = index == 0;
                                   final genre = isAll
                                       ? null
@@ -248,7 +262,9 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                             style: TextStyle(
                                               color: isSelected
                                                   ? context.palette.textPrimary
-                                                  : context.palette.textSecondary,
+                                                  : context
+                                                        .palette
+                                                        .textSecondary,
                                               fontWeight: isSelected
                                                   ? FontWeight.bold
                                                   : FontWeight.normal,
@@ -291,13 +307,20 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                 title = genre?.categoryName ?? 'Series';
                               }
 
-                              return Text(
+                              final heading = Text(
                                 title,
                                 style: Theme.of(context).textTheme.titleLarge
                                     ?.copyWith(
                                       color: context.palette.textPrimary,
                                       fontWeight: FontWeight.bold,
                                     ),
+                              );
+                              if (!TvDevice.isTv) return heading;
+                              return Row(
+                                children: [
+                                  Expanded(child: heading),
+                                  const BrowseLayoutToggle(),
+                                ],
                               );
                             });
                           },
@@ -311,6 +334,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                         hasScrollBody: false,
                         child: _buildSeriesEmptyOrError(),
                       )
+                    else if (TvDevice.isTv && BrowseLayoutService.to.grid.value)
+                      _buildTvGrid()
                     else
                       SliverList(
                         delegate: SliverChildBuilderDelegate((context, index) {
@@ -374,7 +399,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                           children: [
                                             Icon(
                                               Icons.star,
-                                              color: context.palette.textPrimary,
+                                              color:
+                                                  context.palette.textPrimary,
                                               size: 12,
                                             ),
                                             const SizedBox(width: 4),
@@ -382,7 +408,9 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                               // Formatting date and duration if available, else placeholder
                                               '${series.rating5Based}',
                                               style: TextStyle(
-                                                color: context.palette.textSecondary,
+                                                color: context
+                                                    .palette
+                                                    .textSecondary,
                                                 fontSize: 12,
                                               ),
                                               maxLines: 1,
@@ -443,6 +471,73 @@ class _SeriesScreenState extends State<SeriesScreen> {
     });
   }
 
+  bool _tvMoreChip(GenreController genreCtrl) =>
+      TvDevice.isTv && genreCtrl.genres.length > 8;
+
+  Widget _moreCategoriesChip(BuildContext context, GenreController genreCtrl) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: TvFocusWrapper(
+        onTap: () => _showAllCategories(context, genreCtrl),
+        borderRadius: 25,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: context.palette.surface,
+            borderRadius: BorderRadius.circular(25),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'All categories…',
+            style: TextStyle(color: context.palette.textPrimary, fontSize: 14),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// TV poster grid (client: grid browsing, category on each title).
+  Widget _buildTvGrid() {
+    final genres = Get.isRegistered<GenreController>(tag: 'series')
+        ? Get.find<GenreController>(tag: 'series').genres
+        : const [];
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 150,
+          childAspectRatio: 0.56,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 8,
+        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final series = seriesCtrl.series[index];
+          final category = genres
+              .where((g) => g.categoryId == '${series.categoryId}')
+              .map((g) => g.categoryName as String)
+              .firstOrNull;
+          final rating = (series.rating5Based ?? 0) > 0
+              ? '★ ${series.rating5Based}'
+              : null;
+          return TvPosterCard(
+            title: series.name ?? '',
+            imageUrl: series.cover,
+            subtitle: category ?? 'Series',
+            rating: rating,
+            placeholderIcon: Icons.tv,
+            onTap: () => Get.to(
+              () => VideoPlayScreen(
+                streamId: series.seriesId!,
+                type: ServerType.series,
+                autoPlay: false,
+              ),
+            ),
+          );
+        }, childCount: seriesCtrl.series.length),
+      ),
+    );
+  }
+
   Widget _buildSeriesEmptyOrError() {
     final error = seriesCtrl.errorMessage.value;
     return Padding(
@@ -461,7 +556,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
                 ? "Couldn't load series.\n$error"
                 : 'No series available',
             textAlign: TextAlign.center,
-            style: TextStyle(color: context.palette.textSecondary, fontSize: 14),
+            style: TextStyle(
+              color: context.palette.textSecondary,
+              fontSize: 14,
+            ),
           ),
           if (error != null) ...[
             const SizedBox(height: 16),

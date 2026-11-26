@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import '../../core/services/viewer_profile_service.dart';
 import '../../core/services/theme_service.dart';
 import '../../core/services/parental_lock_service.dart';
 import '../../core/services/watch_history_service.dart';
@@ -15,6 +16,11 @@ Future<void> setupServices() async {
   Get.put(ThemeService(), permanent: true);
   await Get.putAsync<ParentalLockService>(
     () => ParentalLockService().init(),
+    permanent: true,
+  );
+  // Before anything that calls the API: requests carry the profile id.
+  await Get.putAsync<ViewerProfileService>(
+    () => ViewerProfileService().init(),
     permanent: true,
   );
   Get.put(WatchHistoryService());

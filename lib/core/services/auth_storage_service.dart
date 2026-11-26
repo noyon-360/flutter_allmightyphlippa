@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:get/get.dart';
+import 'viewer_profile_service.dart';
 import 'dart:math';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../features/playlist/models/playlist_data.dart';
@@ -203,7 +205,12 @@ class AuthStorageService {
       _secureStorage.delete(key: KeyConstants.playlistPassword),
       _secureStorage.delete(key: KeyConstants.playlistsList),
       _secureStorage.delete(key: KeyConstants.playlistData),
+      // The next account on this device starts at "Who's Watching".
+      _secureStorage.delete(key: KeyConstants.activeViewerProfileId),
     ]);
+    if (Get.isRegistered<ViewerProfileService>()) {
+      Get.find<ViewerProfileService>().clear();
+    }
   }
 
   // Check if user ID exists

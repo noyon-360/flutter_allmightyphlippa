@@ -1,4 +1,7 @@
 import 'dart:async';
+import '../utils/category_lookup.dart';
+import '../../tv/controllers/live_tv_controller.dart';
+import '../services/tv_video_config.dart';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -49,6 +52,15 @@ class LiveVideoPlayController extends GetxController {
   final availableSubtitleTracks = <SubtitleTrack>[].obs;
   final currentSubtitleTrack = Rxn<SubtitleTrack>();
 
+  /// Height of the picture actually being decoded, for the SD/HD/FHD/4K
+  /// badge (client: real resolution, not what the channel name claims).
+  final videoHeight = RxnInt();
+
+  /// Favourite channel (heart in the TV player). Backend keeps live
+  /// favourites as watch-history records with `isLoved`, like movies.
+  final isFavorite = false.obs;
+  final isTogglingFavorite = false.obs;
+
   final _subscriptions = <StreamSubscription>[];
 
   /// Completes the wait in [initializeLiveVideo] as soon as the stream either
@@ -79,7 +91,10 @@ class LiveVideoPlayController extends GetxController {
   void onInit() {
     super.onInit();
     player = Player();
-    videoController = VideoController(player);
+    videoController = VideoController(
+      player,
+      configuration: playerVideoConfiguration(),
+    );
 
     _subscriptions.addAll([
       player.stream.playing.listen((v) => isPlaying.value = v),
@@ -101,6 +116,7 @@ class LiveVideoPlayController extends GetxController {
         }
       }),
       player.stream.error.listen(_onPlayerError),
+      player.stream.height.listen((h) => videoHeight.value = h),
     ]);
   }
 
@@ -166,6 +182,8 @@ class LiveVideoPlayController extends GetxController {
         videoId: streamId.toString(),
         videoType: 'live',
         currentTime: program?.elapsedSecondsAt(now),
+        categoryId: _channelCategoryId(streamId),
+        categoryName: categoryNameFor('channels', _channelCategoryId(streamId)),
         duration: program?.durationSeconds,
         thumbnail: _syncedChannelLogo.isNotEmpty ? _syncedChannelLogo : null,
       ),
@@ -211,9 +229,7 @@ class LiveVideoPlayController extends GetxController {
   Future<void> _diagnoseFailure(String playUrl) async {
     isDiagnosing.value = true;
     try {
-      final diagnosis = await StreamFailureDiagnosis.diagnose(
-        playUrl: playUrl,
-      );
+      final diagnosis = await StreamFailureDiagnosis.diagnose(playUrl: playUrl);
       errorMessage.value = diagnosis.message;
       failureDetail.value = diagnosis.detail;
       failureCause.value = diagnosis.cause;
@@ -271,6 +287,45 @@ class LiveVideoPlayController extends GetxController {
     currentAudioTrack.value = track;
   }
 
+  /// The channel's category, from the channel list already loaded.
+  String? _channelCategoryId(int streamId) {
+    if (!Get.isRegistered<LiveTvController>()) return null;
+    final id = Get.find<LiveTvController>().liveTvList
+        .firstWhereOrNull((c) => c.streamId == streamId)
+        ?.categoryId;
+    return (id == null || id.isEmpty) ? null : id;
+  }
+
+  Future<void> loadFavorite(int streamId) async {
+    final result = await _videoStatusRepo.getVideoStatus(streamId.toString());
+    result.fold((_) {}, (success) => isFavorite.value = success.data.isLoved);
+  }
+
+  /// Optimistic, rolled back if the backend refuses (same as movies).
+  Future<void> toggleFavorite({
+    required int streamId,
+    required String channelName,
+    required String channelLogo,
+  }) async {
+    if (isTogglingFavorite.value) return;
+    isTogglingFavorite.value = true;
+    final newValue = !isFavorite.value;
+    isFavorite.value = newValue;
+    final result = await _videoStatusRepo.updateVideoStatus(
+      UpdateVideoStatusRequest(
+        title: channelName.isEmpty ? 'Live TV' : channelName,
+        videoId: streamId.toString(),
+        videoType: 'live',
+        isLoved: newValue,
+        categoryId: _channelCategoryId(streamId),
+        categoryName: categoryNameFor('channels', _channelCategoryId(streamId)),
+        thumbnail: channelLogo.isEmpty ? null : channelLogo,
+      ),
+    );
+    result.fold((_) => isFavorite.value = !newValue, (_) {});
+    isTogglingFavorite.value = false;
+  }
+
   Future<void> initializeLiveVideo({
     required int streamId,
     String channelName = '',
@@ -313,7 +368,7 @@ class LiveVideoPlayController extends GetxController {
           }
 
           _startup = Completer<bool>();
-          await player.open(Media(playUrl), play: true);
+          await player.open(Media(debugVodUrlOverride(playUrl)), play: true);
           // Captions are opt-in: start with them off even if the stream
           // flags one as default, and let the viewer turn them on.
           await player.setSubtitleTrack(SubtitleTrack.no());
